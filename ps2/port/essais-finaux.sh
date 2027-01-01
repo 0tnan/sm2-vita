@@ -10,7 +10,7 @@ errors() { local n=$(grep -acE $BAD vita-bench/$1/log.txt); [ $n = 0 ] || grep -
 EBOOT=versions/eboot-$T.bin; JIT=versions/jit-$T.bin; SHADERS=versions/shaders-$T.bin; export EBOOT JIT SHADERS
 free push; ./banc.sh push | tail -1
 if [ $W != long ]; then
-	for x in "nanto-d 5B36BECC 0" "livraison-b 5C331B79 0" "nanto-b 5C8A57E6 0" "nanto-a 5B8B3972 0" "nanto-a 5CAAFFC9 1" "devant-c 59A2433D 1"; do
+	for x in "nanto-d 5B36BECC 0" "livraison-b 5C3319FE 0" "nanto-b 5C8A5896 0" "nanto-a 5B8B396B 0" "nanto-a 5CAAFFC9 1" "devant-c 59A2433D 1"; do
 		x=(${=x}); free $x[1]; l=$(SC=$x[1] vita-bench/fix.sh ref-$T-$x[3] reserve=0 ombres=$x[3] | tail -1); [[ $l = *$x[2]* ]] && echo "same   $l" || echo "OTHER (was $x[2]) $l"; done
 	for p in theatre rhino shocker miroirs octobanque octofinal2 beck-scene-4; do free $p; PHOTOS="80" ./banc.sh run lieu-$T-$p maccheck/st-boss/$p.zip vita-bench/pad-balance.txt 90 ombres=1 lieux=1 | grep -E "IMAGES|NO END" | tail -1 | cut -c1-150; errors lieu-$T-$p; done
 	free "the start from nothing"; PHOTOS=32 ./banc.sh run froid-$T - - 40 | grep "NO END"; errors froid-$T

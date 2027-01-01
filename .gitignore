@@ -32,6 +32,11 @@
 !/ps2/port/shaders/*.gxp
 !/ps2/port/sce_sys/**
 !/ps2/port/police/*
+# les versions de Play! auxquelles vont les patchs
+!/ps2/patches/play-vita/BASE.txt
+# la recette : où prendre, sur le disque, ce que le portage utilise ; et le profil du compilateur (des compteurs)
+!/ps2/port/recette/recette.json
+!/ps2/port/recette/profil.tar.xz
 # les adresses de code atteintes, lues par le traducteur (eecfg.py)
 !/ps2/eerecomp/dynblocks.txt
 # Xbox : réglages de la traduction
@@ -96,6 +101,7 @@ build-*/
 /sm2recomp/runs/
 /sm2recomp/logs/
 /bench/out/
+/fabrique-journal/
 
 # outils téléchargés, et dépôts des autres (chacun a son propre .git)
 /tools/vitasdk/

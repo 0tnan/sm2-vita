@@ -3898,3 +3898,33 @@ système vers 857 s ; aux mêmes moments les recopies prennent moins de 1 ms.
 
 **Pistes après la 1.0** : `422764` (images de 120 à 140 ms, rares) ; préparation de l'affichage par le jeu (15 à 22 % du fil principal) ; coupures de 0,5 à 0,86 s quand un
 combat d'Octopus recommence ; délai entre les boutons et l'écran, à mesurer.
+
+### Après la 1.0 : tout refaire depuis le disque, en une commande (`fabrique.sh`, 2027-01-01)
+
+**But** : que chacun puisse fabriquer son VPK avec son propre disque, sans rien distribuer du jeu. Il fallait se passer des captures faites à la main.
+
+**Les programmes VU1 sont dans l'exécutable** : section `.vutext`, 140 paquets VIF `MPG` (adresse dans la mémoire de programme, longueur, code) qui se suivent en
+40 ensembles. Les 165 programmes capturés y sont tous, à l'octet près ; 4 ensembles n'ont aucune traduction automatique (18, 21, 28, 33 ; le 21 est celui des ombres,
+écrit à la main). Les sections `.DVP.overlay` donnent les mêmes adresses mais sont vides.
+
+**Le second processeur** : ses blocs viennent de cinq modules du disque, déplacés au chargement (`LIBSD` 12700, `SDRDRV` 1C100, `SIO2MAN` 1E600 et 153400, `LIQUID_F` 1FE00,
+`PADMAN` 154C00). En refaisant les relocations : 2 154 blocs sur 2 201. Les 47 autres : le petit système écrit par Play! (28) et des sauts vers les fonctions d'un autre
+module (19, deux instructions).
+
+**`ps2/port/recette/`** : `disque.py` (lit l'ISO, l'exécutable, les modules), `releve.py` (captures -> `recette.json`, à relancer quand on en ajoute), `applique.py` (ISO ->
+tous les fichiers tirés du jeu, avec contrôle du disque par SHA-1), `profil.tar.xz` (compteurs du compilateur, `pgo/`), `compare.py` (deux constructions sont-elles
+le même programme ?).
+
+**Trouvé au passage** : dans mon dossier, `slow0000b.c` (chemin lent des volumes d'ombre) datait d'avant une correction de `vu1gen.py` : il ne notait pas l'adresse de
+reprise (`pad[0] = 1460`). Sans effet connu : le jeu relance toujours ce programme à l'adresse 0. C'est le seul écart de source avec la 1.0 (g193).
+
+**Vérifié dans une copie neuve** (seulement ce que git prend, et l'ISO) : `fabrique.sh` donne un programme identique, octet pour octet, à celui du projet (36 Mo chargés en
+mémoire, `compare.py`), au numéro de construction près (une empreinte des fichiers objets, qui contiennent les chemins). Durées sur ce Mac (10 cœurs) : code du jeu
+884 s (un seul fichier, `ee_code037.c`, prend plus de 10 min), émulateur 160 s, cache et VPK 131 à 143 s, le reste moins d'une minute : ~20 min.
+
+**Le profil dépendait du dossier** : GCC nomme les fonctions non publiques (lambdas surtout) par une empreinte du chemin complet de leur fichier. Ailleurs que dans mon
+dossier, 19 fichiers de l'émulateur sur 191 (`GSHandler`, `Vif`, `IPU`...) perdaient une partie de leur profil. `profil_cc.py` compile tout sous `/sm2vita`, et `pgo/core` a été
+converti à ces noms (228 fonctions) : 191 fichiers sur 191 identiques à la 1.0.
+
+**Pas encore fait** : Windows, et une appli autour. `ee_code037.c` décide du temps total : à couper si on veut aller plus vite (le code changerait, donc tests à refaire).
+Trois ensembles VU1 jamais vus en jeu (18, 28, 33) pourraient être traduits d'avance.

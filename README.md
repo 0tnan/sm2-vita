@@ -58,6 +58,7 @@ parties lentes par du code fait pour ce jeu.
 | `ps2/eerecomp/` | le traducteur du code PS2 vers C |
 | `ps2/port/` | le programme pour la Vita, sa construction et ses bancs d'essai |
 | `ps2/port/src/` | le code propre au portage : dessin, son, fils, réglages, mini-carte |
+| `ps2/port/recette/` | ce qui refait, à partir du disque, tout ce que le portage utilise du jeu |
 | `ps2/port/sim/` | simulateur : lance le programme Vita sur un Mac |
 | `ps2/port/maccheck/` | compare les images du portage à celles de Play! |
 | `ps2/patches/play-vita/` | les changements faits à Play!, avec les versions de départ |
@@ -67,30 +68,27 @@ parties lentes par du code fait pour ce jeu.
 
 ## Construire
 
-Fait et testé sur un Mac à puce Apple. **Un simple clone ne suffit pas** : les fichiers tirés du jeu sont à refaire
-avec son propre disque, et la partie VU1 demande des captures qui ne sont pas automatisées (voir `ps2/NOTES.md`).
-
-Il faut [VitaSDK](https://vitasdk.org) dans `tools/vitasdk/`, CMake, Python 3 (`unicorn` et `capstone` dans `.venv/`
-pour le simulateur) et `libshacccg.suprx`, prise sur sa propre console, dans `ps2/port/shacc/`.
-
-1. **Play!** : le cloner avec ses sous-modules dans `upstream/Play-vita`, aux versions de
-   `ps2/patches/play-vita/BASE.txt`, puis `ps2/patches/exporte.sh applique upstream/Play-vita`.
-2. **Le disque** : extraire `SLES_523.72` et les fichiers `.IRX` dans `ps2/disc/`, et mettre l'ISO dans `iso/`.
-3. **Les programmes VU1 et le second processeur** : `ps2/vu/vuauto.py` et `ps2/port/vu1gen.py`, puis `ps2/port/iop/iop2c.py`.
-4. **Le reste**, depuis `ps2/port/` :
+Il faut un Mac à puce Apple, les outils de développement d'Apple (`xcode-select --install`), CMake
+(`brew install cmake`) et l'image de **son propre** disque européen. Puis une seule commande :
 
 ```sh
-./corebuild.sh        # Play! pour la Vita
-./eebuild.sh          # le code du jeu : traduction en C, puis compilation
-./shacc/build.sh      # les programmes de la puce graphique
-./sim/build.sh        # le simulateur
-./images/build.sh     # les images de la bulle (à partir de la jaquette et de l'écran titre)
-./construis.sh essai  # le VPK
+./fabrique.sh "Spider-Man 2 (Europe).iso"
 ```
 
-Deux fichiers accélèrent le résultat et se refont aussi chez soi : le profil du compilateur (`eeprof.sh`, sans lui le jeu
-tourne mais moins vite) et la liste des restes de code traduits d'avance (`blocs/blocs.bin`, sans elle le premier
-lancement est lent).
+Elle vérifie que c'est le bon disque, télécharge une fois ce qui manque (VitaSDK, Play! à la bonne version, le
+simulateur), traduit et compile le jeu, puis donne `ps2/port/sm2vita.vpk`. Relancée après une erreur, elle reprend où
+elle s'était arrêtée. Le chemin du projet ne doit pas contenir d'espace.
+
+Tout ce qui vient du jeu est lu sur le disque. [`recette.json`](ps2/port/recette/recette.json) dit où : des adresses,
+des tailles et des listes de registres, pas de code du jeu. Le profil du compilateur (`profil.tar.xz`) ne contient que
+des compteurs.
+
+Sans jaquette ni écran titre dans `ps2/port/images/`, la bulle a des images simples faites avec la police du menu.
+
+Les étapes se lancent aussi une par une depuis `ps2/port/` : `vu1gen.py` (programmes graphiques), `iop/iop2c.py` (second
+processeur), `eebuild.sh` (code du jeu), `corebuild.sh` (Play!), `sim/build.sh` (simulateur), `construis.sh <nom>` (VPK).
+Les programmes de la puce graphique sont déjà compilés dans `shaders/` ; `shacc/build.sh` les refait, avec la
+`libshacccg.suprx` de sa propre console.
 
 ## Essais
 
