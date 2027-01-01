@@ -3928,3 +3928,21 @@ converti à ces noms (228 fonctions) : 191 fichiers sur 191 identiques à la 1.0
 
 **Pas encore fait** : Windows, et une appli autour. `ee_code037.c` décide du temps total : à couper si on veut aller plus vite (le code changerait, donc tests à refaire).
 Trois ensembles VU1 jamais vus en jeu (18, 28, 33) pourraient être traduits d'avance.
+
+**Essais sur la console du paquet fait depuis le disque** (`disque`, 2027-01-01) : six scènes de référence identiques, sept lieux fermés, départ à froid, trois horloges avancées :
+0 erreur. Pas de partie de plus de 36 min avec ce paquet-là (celle de 42 min 30 a été faite avec g193, même code).
+
+### La fumée du jetpack de Beck absente de mes essais (vu par l'utilisateur, 2027-01-01) : c'était ma scène, pas le portage
+
+`beck-scene-4` était une scène forcée (mission lancée par ses variables). Beck y vole sans fumée, sur la console comme sur le Mac, et aussi avec Play! d'origine sans aucune de
+mes traductions. Les deux effets (`PS_XBJETHOVER`, `PS_XBJETTRAIL`) existent, sont à la bonne place et avancent à chaque image, mais ne sont attachés à aucune zone du décor
+(`+0x70` = 0) : le jeu ne dessine que ce qui est dans une zone. Quand Beck bouge, le jeu recalcule sa zone mais pas celle de ses effets (`343B44` répond toujours 0) : ils
+gardent celle de leur création. Pourquoi ils n'en reçoivent pas au départ forcé : pas trouvé (le lieu y est XB03, et XB05 dans la vraie partie).
+
+**Scène réparée** : `zone:<nom>` dans `maccheck` met ces effets dans la file du jeu des objets dont la zone est à chercher (`5E48F8`, nombre `5E5300`) ; le jeu leur trouve la zone
+1B629C0 et dessine halo, traînées et fumée. État gardé : `maccheck/st-boss/beck-fumee.zip` (script `bk-fum.txt`), qui remplace `beck-scene-4` dans `essais-finaux.sh`.
+
+**Sur la console**, 0 erreur. `21b8` 50/s et `18c0` 126/s, comme dans l'arène de la vraie partie de l'utilisateur en 0.55 (environ 50 et 125) : elle y était donc bien dessinée.
+Même travail, `fumee=1` 32,1 ms par image et `fumee=0` 35,9 ; image 180 identique à 7/255 près. En jeu normal : 25 images/s, 1 % à 14,9 (12 s mesurées seulement).
+
+**Piège de `banc.sh`** : une photo demandée après la fin de la mesure rendait celle d'un essai plus ancien. Les photos demandées sont maintenant effacées avant chaque essai.

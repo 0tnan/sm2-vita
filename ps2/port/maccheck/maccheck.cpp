@@ -3,6 +3,7 @@
 //   maccheck <iso> <out dir> <pad script> [ombres 0|1]
 // Script: one action per line, "key[+key]:ms", "wait:ms", "shot" (ms of
 // emulated time, 20 ms per vblank).
+#include "../src/settings.h"
 #include <atomic>
 #include <chrono>
 #include <cstdio>
@@ -192,6 +193,12 @@ int main(int argc, char** argv)
 	std::string line, out = argv[2];
 	int shots = 0;
 	auto t0 = std::chrono::steady_clock::now();
+	if(getenv("SM2_EE_CAP")) sm2_ee_cap_arm = 1; // captures of EE functions (PS2VM.cpp), from the state loaded
+	if(getenv("SM2_SCENES")) // as on the console: a scene with sound is not left behind the loading screen (scene.cpp)
+		std::thread([]() {
+			for(uint64 seen = 0;; std::this_thread::sleep_for(std::chrono::microseconds(300)))
+				if(g_hostEeRam && sm2_ctr[SM2_VBLANKS] != seen) seen = sm2_ctr[SM2_VBLANKS], SceneApply(g_hostEeRam, true);
+		}).detach();
 	auto wait = [&](int ms) {
 		uint64 end = sm2_ctr[SM2_VBLANKS] + std::max(1, ms / 20);
 		while(sm2_ctr[SM2_VBLANKS] < end) std::this_thread::sleep_for(std::chrono::microseconds(500));
@@ -387,6 +394,22 @@ int main(int argc, char** argv)
 			float v[3] = {};
 			sscanf(line.c_str() + colon + 1, "%f,%f,%f", &v[0], &v[1], &v[2]);
 			memcpy(g_hostEeRam + ((u(u(u(0x5E2A90) + 456) + 48) + 48) & 0x1FFFFFF), v, 12);
+			continue;
+		}
+		if(what == "zone") // zone:name : the active particle effects of that name are put in the game's queue of the things whose zone has to be found again
+		{
+			vm->Pause();
+			auto u = [](uint32 a) -> uint32& { return *reinterpret_cast<uint32*>(g_hostEeRam + (a & 0x1FFFFFF)); };
+			const std::string name = line.substr(colon + 1);
+			for(uint32 e = u(0x5E5E50), n = 0; e && n < 200; e = u(e + 188), n++)
+			{
+				if(name != reinterpret_cast<const char*>(g_hostEeRam + ((e + 16) & 0x1FFFFFF))) continue;
+				uint32& count = u(0x5E5300);
+				fprintf(stderr, "[ZONE] %s %X: zone %X before, queue %u\n", name.c_str(), e, u(e + 112), count);
+				if(u(e + 8) & 0x800000 || count >= 600) continue;
+				u(0x5E48F8 + 4 * count++) = u(e + 56), u(e + 8) |= 0x800040;
+			}
+			vm->Resume();
 			continue;
 		}
 		if(what == "poke") // poke:address=value (hexadecimal) in the EE's memory

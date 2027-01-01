@@ -23,6 +23,7 @@ run) shift; T=$1; Z=$2; P=$3; N=$4; shift 4; O=vita-bench/$T; mkdir -p $O; rm -f
 	printf 'ombres=0\ndistance=0\nlimite=1\nmelange=0\nhorloge=8\ncoeurs=4\nson_etire=1\nvitesse=100\n' > $O/options.txt; [ -z "$FIXED" ] || printf 'avance=0\nbonus=0\npas=0\nhorloge=5\nliste=3000000\n' >> $O/options.txt; [ -z "$FIXED" ] || sed -i '' 's/limite=1/limite=0/' $O/options.txt; for o in $@; do echo $o >> $O/options.txt; done
 	{ echo "secondes=$N"; [ -z "$FIXED" ] || echo "vblanks=$FIXED"; for p in ${=PHOTOS}; do echo "photo=$p"; done; for p in ${=IMAGES}; do echo "image=$p"; done; [ -z "$PROFILE" ] || echo profil=$PROFILE; [ "$P" = - ] || cat $P } > $O/go.txt
 	put $O/options.txt /data/sm2vita/banc/options.txt; rm -f $ST/_data_sm2vita_banc_go.txt; put $O/go.txt /data/sm2vita/banc/go.txt
+	for p in ${=PHOTOS} i${=^IMAGES}; do [ $p = i ] || curl -s -m 15 -Q "DELE /ux0:/data/sm2vita/banc/photo-$p.raw" $F/ > /dev/null 2>&1; done # or a run that stops before its picture would give back an older one
 	cmd "launch $ID" > /dev/null; L=0; for p in ${=PHOTOS}; do L=$p; done; [ $L -gt $((N+5)) ] || L=$((N+5)); [ -z "$FIXED" ] && sleep $((L+14)) || sleep ${FIRST_LOOK:-40}
 	for k in {1..24}; do # nothing is asked of the console while it measures
 		curl -s --connect-timeout 5 -m 30 -o $O/log.txt $F/data/sm2vita/banc/log.txt; grep -aq 'BENCH\] end' $O/log.txt && break; sleep 5; done
