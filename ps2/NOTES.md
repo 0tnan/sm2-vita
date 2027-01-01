@@ -3946,3 +3946,18 @@ gardent celle de leur création. Pourquoi ils n'en reçoivent pas au départ for
 Même travail, `fumee=1` 32,1 ms par image et `fumee=0` 35,9 ; image 180 identique à 7/255 près. En jeu normal : 25 images/s, 1 % à 14,9 (12 s mesurées seulement).
 
 **Piège de `banc.sh`** : une photo demandée après la fin de la mesure rendait celle d'un essai plus ancien. Les photos demandées sont maintenant effacées avant chaque essai.
+
+### La fabrication sous Linux et sous Windows (demandé par l'utilisateur, 2027-01-01)
+
+`fabrique.sh` marche maintenant sur Mac et sous Linux (PC et ARM). Windows passe par son Linux intégré (WSL) : on glisse l'ISO sur `fabrique.cmd`, qui appelle
+`recette/windows.sh` deux fois (`outils`, en root, installe les paquets qui manquent ; `fabrique` copie le projet dans `~/sm2-vita`, lance `fabrique.sh` et rapporte le VPK).
+
+**Ce qui n'allait que sur Mac** :
+- VitaSDK : même version et même jour pour chaque système, avec son SHA-256 (`sdk()` dans `fabrique.sh`).
+- Play! prenait la Vita pour un PC (`-msse2`) : `-DTARGET_PLATFORM_UNIX_ARM=ON` dans `corebuild.sh`.
+- L'ordre des fichiers donnés à l'éditeur de liens venait de `find` et de la langue du système : mêmes fonctions, mêmes tailles, mais pas aux mêmes adresses. `vpk.sh` donne
+  maintenant la liste dans l'ordre de la 1.0.
+- `xargs` de Linux lance sa commande même sans rien à faire ; `dispatch_apply` et `arc4random_buf` dans le simulateur ; 170 s au plus pour le cache (3 600 maintenant, il
+  s'arrête tout seul).
+- Un compilateur prend jusqu'à 1 Go : `fabrique.sh` en lance moins si la mémoire libre est petite.
+

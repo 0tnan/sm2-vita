@@ -16,7 +16,8 @@ PY
 rm -f ../jit.bin # else the blocks are found in it and none is written
 R=$(cd ../../.. && pwd); [ sym.txt -nt ../sm2vita.elf ] || $R/tools/vitasdk/bin/arm-vita-eabi-nm -C ../sm2vita.elf > sym.txt
 echo wait:1000000 > cache.txt
-for k in {0..$((N - 1))}; do ./run.sh cache.txt cache$k 170 > /dev/null & done; wait
+# it stops by itself once all is compiled: 3600 s is for a slow computer
+for k in {0..$((N - 1))}; do ./run.sh cache.txt cache$k 3600 > /dev/null & done; wait
 python3 -I - $N <<'PY'
 import struct, sys
 out, n, head = b'', 0, None

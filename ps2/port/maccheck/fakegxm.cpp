@@ -16,7 +16,11 @@
 #include <cstring>
 #include <mutex>
 #include <vector>
+#ifdef __APPLE__
 #include <dispatch/dispatch.h>
+#else
+#include <thread>
+#endif
 
 void HostLog(const char* fmt, ...)
 {
@@ -521,10 +525,18 @@ int sceGxmDraw(SceGxmContext*, int, int, const void* indices, unsigned count)
 	if(g.fp->program->kind != 3 && !shadows && (!g.vertexReady || !g.fragmentReady)) return SCE_GXM_ERROR_UNIFORM_BUFFER_NOT_RESERVED;
 	// bands of lines in parallel, each in primitive order
 	const int bands = 16, rows = (g.color->h + bands - 1) / bands;
-	dispatch_apply(bands, dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^(size_t b) {
+	auto band = [&](size_t b) {
 		if(shadows) DrawShadowBand(indices, count, b * rows, (b + 1) * rows - 1);
 		else DrawBand(indices, count, b * rows, (b + 1) * rows - 1);
-	});
+	};
+#ifdef __APPLE__
+	auto* all = &band;
+	dispatch_apply(bands, dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^(size_t b) { (*all)(b); });
+#else
+	std::vector<std::thread> threads;
+	for(int b = 0; b < bands; b++) threads.emplace_back(band, b);
+	for(auto& t : threads) t.join();
+#endif
 	if(shadows) return CheckShadows(indices, count), 0;
 	if(g_countPixels)
 	{

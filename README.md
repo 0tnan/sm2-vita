@@ -59,7 +59,7 @@ parties lentes par du code fait pour ce jeu.
 | `ps2/port/` | le programme pour la Vita, sa construction et ses bancs d'essai |
 | `ps2/port/src/` | le code propre au portage : dessin, son, fils, réglages, mini-carte |
 | `ps2/port/recette/` | ce qui refait, à partir du disque, tout ce que le portage utilise du jeu |
-| `ps2/port/sim/` | simulateur : lance le programme Vita sur un Mac |
+| `ps2/port/sim/` | simulateur : lance le programme Vita sur un Mac ou sous Linux |
 | `ps2/port/maccheck/` | compare les images du portage à celles de Play! |
 | `ps2/patches/play-vita/` | les changements faits à Play!, avec les versions de départ |
 | `ps2/vu/`, `ps2/gpu/` | étude des programmes VU1, versions NEON et puce graphique |
@@ -68,16 +68,25 @@ parties lentes par du code fait pour ce jeu.
 
 ## Construire
 
-Il faut un Mac à puce Apple, les outils de développement d'Apple (`xcode-select --install`), CMake
-(`brew install cmake`) et l'image de **son propre** disque européen. Puis une seule commande :
+Il faut l'image de **son propre** disque européen, environ 3 Go de libre et une connexion à internet.
+
+**Windows 10 ou 11** : glisser le fichier `.iso` sur `fabrique.cmd`. La première fois, il demande d'installer le Linux
+de Windows (WSL) : dans un terminal administrateur, `wsl --install -d Ubuntu`, puis redémarrer. Le reste s'installe tout
+seul, et `sm2vita.vpk` arrive à côté de `fabrique.cmd`.
+
+**Linux** (Ubuntu ou Debian ; PC ou ARM) :
 
 ```sh
+sudo apt install zsh clang cmake make git curl python3-venv bzip2 xz-utils binutils
 ./fabrique.sh "Spider-Man 2 (Europe).iso"
 ```
 
-Elle vérifie que c'est le bon disque, télécharge une fois ce qui manque (VitaSDK, Play! à la bonne version, le
+**Mac** : les outils de développement d'Apple (`xcode-select --install`) et CMake (`brew install cmake`), puis la même
+commande `./fabrique.sh "Spider-Man 2 (Europe).iso"`.
+
+La commande vérifie que c'est le bon disque, télécharge une fois ce qui manque (VitaSDK, Play! à la bonne version, le
 simulateur), traduit et compile le jeu, puis donne `ps2/port/sm2vita.vpk`. Relancée après une erreur, elle reprend où
-elle s'était arrêtée. Le chemin du projet ne doit pas contenir d'espace.
+elle s'était arrêtée. Le chemin du projet ne doit pas contenir d'espace (sous Windows, peu importe).
 
 Tout ce qui vient du jeu est lu sur le disque. [`recette.json`](ps2/port/recette/recette.json) dit où : des adresses,
 des tailles et des listes de registres, pas de code du jeu. Le profil du compilateur (`profil.tar.xz`) ne contient que

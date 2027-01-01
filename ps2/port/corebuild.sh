@@ -4,6 +4,7 @@
 #   NOPGO=1 ./corebuild.sh    without the profile even if there is one
 #   PROF=1 ./corebuild.sh     build-core-prof/: with counters, for the profile (eeprof.sh)
 # The compiler is called by profil_cc.py: the same result in any folder.
+# TARGET_PLATFORM_UNIX_ARM: on Linux, Play! would take the Vita for a PC (-msse2).
 P=$(cd "$(dirname "$0")" && pwd)
 export VITASDK=$P/../../tools/vitasdk
 B=$P/build-core
@@ -24,7 +25,7 @@ if [ -z "$PROF" -a -z "$NOPGO" -a -d $P/pgo/core ]; then
 fi
 if [ ! -f $B/.configured -o $0 -nt $B/.configured ]; then
 	cmake -S $P/../../upstream/Play-vita/Source -B $B -DCMAKE_TOOLCHAIN_FILE=$VITASDK/share/vita.toolchain.cmake \
-		-DCMAKE_BUILD_TYPE=Release -DENABLE_AMAZON_S3=OFF -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
+		-DTARGET_PLATFORM_UNIX_ARM=ON -DCMAKE_BUILD_TYPE=Release -DENABLE_AMAZON_S3=OFF -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
 		-DCMAKE_CXX_COMPILER_LAUNCHER=$P/profil_cc.py \
 		"-DCMAKE_C_FLAGS=$F -Wl,-q" "-DCMAKE_CXX_FLAGS=$F -Wl,-q -Wno-psabi" \
 		-DCMAKE_C_FLAGS_RELEASE="-O2 -DNDEBUG" -DCMAKE_CXX_FLAGS_RELEASE="-O2 -DNDEBUG" > $B.cmake.log 2>&1 || { tail -20 $B.cmake.log; exit 1; }

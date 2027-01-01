@@ -30,6 +30,12 @@
 #include <unistd.h>
 #include <vector>
 #include "real_gxm.h"
+#ifdef __linux__ // arc4random_buf is only in recent versions of glibc
+#include <sys/random.h>
+static void RandomBytes(void* to, size_t n) { for(size_t i = 0; i < n;) { auto r = getrandom(static_cast<char*>(to) + i, n - i, 0); if(r > 0) i += r; } }
+#else
+static void RandomBytes(void* to, size_t n) { arc4random_buf(to, n); }
+#endif
 void MarkPicture(const uint32_t* p); // fakegxm.cpp // enumerator values of the SDK, generated from its header
 
 typedef uint32_t u32;
@@ -412,7 +418,7 @@ static void Define()
 		if(arg(0)) at<u32>(arg(0)) = t / 1000000, at<u32>(arg(0) + 4) = t % 1000000;
 		R(0);
 	};
-	F["sceKernelGetRandomNumber"] = [] { arc4random_buf(mem + arg(0), arg(1)); R(0); };
+	F["sceKernelGetRandomNumber"] = [] { RandomBytes(mem + arg(0), arg(1)); R(0); };
 	// synchronisation
 	F["sceKernelCreateSema"] = [] { u32 id = newId(); g_semas[id] = {static_cast<int>(arg(2)), static_cast<int>(arg(3))}; R(id); };
 	F["sceKernelDeleteSema"] = [] { g_semas.erase(arg(0)); R(0); };

@@ -9,6 +9,7 @@
 
 # ---- 1. Autorisé partout
 !.gitignore
+!.gitattributes
 !*.md
 !*.c
 !*.h
@@ -18,6 +19,7 @@
 !*.cg
 !*.py
 !*.sh
+!*.cmd
 !*.swift
 !*.patch
 !CMakeLists.txt

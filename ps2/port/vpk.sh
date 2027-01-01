@@ -45,7 +45,7 @@ mkdir -p obj-vu
 for o in obj-vu/*.o; do [ -f vu1/auto/$(basename $o .o).c ] || rm $o; done # programs that are gone
 for f in vu1/auto/*.c; do o=obj-vu/$(basename $f .c).o; [ $o -nt $f -a $o -nt vu1/vu_rt.h ] && { ! grep -q loop1b48.h $f || [ $o -nt vu1/loop1b48.h ] } || echo $f; done > obj-vu/todo
 print -r -- "$V/arm-vita-eabi-gcc $H $M $S -DVU_AUTO -c \$1 -o obj-vu/\$(basename \$1 .c).o" > obj-vu/cc.sh
-xargs -P 8 -n 1 sh obj-vu/cc.sh < obj-vu/todo
+[ ! -s obj-vu/todo ] || xargs -P 8 -n 1 sh obj-vu/cc.sh < obj-vu/todo # with nothing to do, the xargs of Linux would still run it once
 B=${CORE:-build-core$G}; [ "$1" = prof ] && B=build-core-prof
 # libpthread whole: libstdc++ only refers to it weakly, and without it std::mutex
 # does nothing and std::call_once fails
@@ -57,10 +57,15 @@ $V/arm-vita-eabi-gcc $A9 -c obj-host/build_id.c -o obj-host/build_id.o
 # vita-elf-create puts the import tables after the code: leave room there
 $V/arm-vita-eabi-ld --verbose | sed '1,/^=====/d; /^=====/,$d' | sed 's/^  \. = DATA_SEGMENT_ALIGN/  . = . + 0x8000;\n&/' > obj-host/vita.ld
 grep -q '0x8000' obj-host/vita.ld
+# the order of the files decides where each function goes: the same one everywhere, whatever the system and its language (the order of 1.0)
+OH=($(print -l obj-host/*.o | python3 -I -c 'import sys; print(*sorted(sys.stdin.read().split(), key=lambda n: n.lower().replace("_", "!")))'))
+AR=(); for a in FrameworkHttp/libFramework_Http app_shared/libapp_shared Framework/libFramework Framework/zstd_zlibwrapper/liblibzstd_zlibwrapper_static Framework/zstd_zlibwrapper/zlib/libzlibstatic Framework/zstd_zlibwrapper/zstd/lib/libzstd libchdr/libchdr-static \
+	libchdr/deps/lzma-24.05/liblzma CodeGen/libCodeGen bzip2-1.0.6/libbz2 xxHash/libxxhash libPlayCore; do [ ! -f $B/$a.a ] || AR+=($B/$a.a); done
+for a in $B/**/*.a; do [ $AR[(Ie)$a] != 0 ] || AR+=($a); done
 E=${ELF:-sm2vita.elf} # ELF=x.elf BASE=0x81400000: same program elsewhere, to test the relocation of jit.bin
 [ -n "$BASE" ] && sed -i "" "s/0x81000000/$BASE/g" obj-host/vita.ld
-$V/arm-vita-eabi-g++ -Wl,-q -Wl,--gc-sections -Wl,--wrap=pte_osSemaphoreCancellablePend -Wl,--wrap=sceKernelCreateThread -Wl,--wrap=sceKernelLibcGettimeofday -Wl,--wrap=_ZNSt6chrono3_V212steady_clock3nowEv -Wl,--wrap=_ZNSt6chrono3_V212system_clock3nowEv -Wl,-T,obj-host/vita.ld $A9 obj-host/*.o $EE/*.o obj-vu/*.o -o $E \
-	-Wl,--start-group $(find $B -name "*.a") -Wl,--end-group \
+$V/arm-vita-eabi-g++ -Wl,-q -Wl,--gc-sections -Wl,--wrap=pte_osSemaphoreCancellablePend -Wl,--wrap=sceKernelCreateThread -Wl,--wrap=sceKernelLibcGettimeofday -Wl,--wrap=_ZNSt6chrono3_V212steady_clock3nowEv -Wl,--wrap=_ZNSt6chrono3_V212system_clock3nowEv -Wl,-T,obj-host/vita.ld $A9 $OH $EE/*.o obj-vu/*.o -o $E \
+	-Wl,--start-group $AR -Wl,--end-group \
 	-lSceGxm_stub -lSceShaccCg_stub -lSceDisplay_stub -lScePower_stub -lSceCtrl_stub -lSceTouch_stub -lSceAudio_stub -lSceAppMgr_stub \
 	-lSceLibKernel_stub -lSceKernelThreadMgr_stub -lSceKernelModulemgr_stub -lSceSysmem_stub -lSceProcessmgr_stub \
 	-lSceIofilemgr_stub -lSceNet_stub -lSceNetCtl_stub -lSceSysmodule_stub -lSceRtc_stub -Wl,--whole-archive -lpthread -Wl,--no-whole-archive -lm $GCOV 2> link.log || { grep -E "undefined|error|cannot" link.log | sed 's/.*: //' | sort | uniq -c | sort -rn | head -40; exit 1; }
