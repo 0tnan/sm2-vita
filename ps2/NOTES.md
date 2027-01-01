@@ -3961,3 +3961,21 @@ Même travail, `fumee=1` 32,1 ms par image et `fumee=0` 35,9 ; image 180 identiq
   s'arrête tout seul).
 - Un compilateur prend jusqu'à 1 Go : `fabrique.sh` en lance moins si la mémoire libre est petite.
 
+
+**Essais** (dossiers neufs, avec seulement ce que git contient et l'ISO) : Ubuntu 24.04 ARM sous Docker, programme, `jit.bin` et `shaders.bin` identiques au paquet `disque` du Mac,
+~17 min. Ubuntu 24.04 x86-64 (Rosetta, M1 Pro, 6 compilations à la fois), par `recette/windows.sh` et depuis un dossier dont le nom a une espace : 36 min, `jit.bin` et `shaders.bin`
+identiques, 4 instructions différentes sur 36 Mo, dans `f_003CCC7C` : GCC pour PC échange deux cases de la pile (`sp+152` et `sp+156`, deux écritures et deux lectures), le
+calcul est le même. ~1,3 Go sur le disque. Mac refait après les changements : identique.
+
+**Pas essayé** : `fabrique.cmd` lui-même sur un vrai Windows (glisser l'ISO, recherche de WSL, chemin traduit par `WSLENV`), et le VPK du PC sur la console.
+
+### Les langues du disque (question de l'utilisateur, 2027-01-01)
+
+`38D458` choisit la langue au démarrage, d'après `SKU` dans `GAME.INI` : `SLUS-20776` et `SLES-52493` -> anglais (0), `SLES-52447` -> italien (5), `SLES-52372` (notre disque) -> la
+langue de la console PS2, mais seulement espagnol (3 -> 4) ou allemand (4 -> 3) ; tout le reste, anglais et italien compris, donne le français (2). Langue du jeu : `5E27CC`
+(`5E2610` = déjà choisie). Le portage ne règle pas `system.language` (0, japonais) : donc toujours le français, sans question, même sur une carte mémoire vide.
+
+Essais sur le Mac (carte vide) : `system.language` = 3 -> espagnol, 4 -> allemand, 1, 2 et 5 -> français. `5E2610=1` et `5E27CC=0` au démarrage -> menus en anglais.
+**Textes** : les cinq langues sont sur le disque. **Voix** : français, allemand et espagnol seulement (`STREAMS_VOICE_FR/_DE/_ES`, 330, 318 et 314 Mo ; 44 banques de voix
+chacune, aucune en anglais ni en italien). Forcer l'anglais donnerait donc un jeu sans voix, sauf à garder celles d'une autre langue : pas essayé. Les voix anglaises sont sur
+`SLES-52493` ou `SLUS-20776`, que `fabrique.sh` refuse pour l'instant.

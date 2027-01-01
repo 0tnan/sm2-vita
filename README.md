@@ -68,7 +68,8 @@ parties lentes par du code fait pour ce jeu.
 
 ## Construire
 
-Il faut l'image de **son propre** disque européen, environ 3 Go de libre et une connexion à internet.
+Il faut l'image de **son propre** disque européen `SLES-52372` (édition française, allemande et espagnole ; le portage démarre en
+français), environ 2 Go de libre et une connexion à internet.
 
 **Windows 10 ou 11** : glisser le fichier `.iso` sur `fabrique.cmd`. La première fois, il demande d'installer le Linux
 de Windows (WSL) : dans un terminal administrateur, `wsl --install -d Ubuntu`, puis redémarrer. Le reste s'installe tout
