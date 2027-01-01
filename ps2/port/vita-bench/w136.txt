@@ -1,0 +1,2 @@
+== w136 
+livraison-b   477 im 5B097526 total  45.84 | emu  43.1 vif1  39.2 vif2  35.1 gs  32.9 spu  0.0 iop  8.1 core1  41.0 gpu 23.5 | 1% 20.4  errors 0

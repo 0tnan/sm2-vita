@@ -1,0 +1,148 @@
+diff --git a/Source/PS2VM.cpp b/Source/PS2VM.cpp
+index 5c8ded9..8cd8682 100644
+--- a/Source/PS2VM.cpp
++++ b/Source/PS2VM.cpp
+@@ -7,6 +7,10 @@
+ #include "make_unique.h"
+ #include "string_format.h"
+ #include "PS2VM.h"
++
++//sm2-vita: vblank count, read by the libretro core's speed log (SM2_SPEEDLOG)
++extern "C" volatile uint64 sm2_vblanks;
++volatile uint64 sm2_vblanks;
+ #include "PS2VM_Preferences.h"
+ #include "ee/PS2OS.h"
+ #include "ee/EeExecutor.h"
+@@ -945,6 +949,7 @@ void CPS2VM::EmuThread()
+ 					if(m_inVblank)
+ 					{
+ 						m_vblankTicks += m_vblankTicksTotal;
++						sm2_vblanks++;
+ 						m_ee->NotifyVBlankStart();
+ 						m_iop->NotifyVBlankStart();
+ 
+diff --git a/Source/ui_libretro/main_libretro.cpp b/Source/ui_libretro/main_libretro.cpp
+index 8a07c26..5f3bd0e 100644
+--- a/Source/ui_libretro/main_libretro.cpp
++++ b/Source/ui_libretro/main_libretro.cpp
+@@ -3,6 +3,8 @@
+ #include "Log.h"
+ #include "AppConfig.h"
+ #include "PS2VM.h"
++extern "C" volatile uint64 sm2_vblanks;
++#include <chrono>
+ #include "ui_shared/BootableUtils.h"
+ 
+ #include "PS2VM_Preferences.h"
+@@ -46,9 +48,56 @@ static std::vector<struct retro_variable> m_vars =
+         {"play_res_multi", "Resolution Multiplier; 1x|2x|4x|8x"},
+         {"play_presentation_mode", "Presentation Mode; Fit Screen|Fill Screen|Original Size"},
+         {"play_bilinear_filtering", "Force Bilinear Filtering; false|true"},
++        {"sm2_ombres", "Spider-Man 2 : ombres des immeubles; activées|désactivées"},
++        {"sm2_distance", "Spider-Man 2 : distance d'affichage; normale|réduite (300)|courte (150)"},
+         {NULL, NULL},
+ };
+ 
++// Spider-Man 2 (PAL, SLES-52372): engine developer options changed while the
++// game runs. The engine keeps them in an object whose address is stored at
++// 0x608CC0: flags (int) at +4 + 4 * index, DISABLE_STENCIL_SHADOWS = 83, read
++// every frame. The far clip plane is read from FAR_CLIP_PLANE only when a
++// level loads, into floats at 0x5E57D0 (far) and 0x5E57D8 (1 / far), which
++// the renderer reads every frame: those are written directly.
++static bool g_sm2Shadows = true;
++static float g_sm2Far = 0;      // 0: the game's own value
++static float g_sm2FarSaved = 0;   // the game's value while overridden
++static float g_sm2FarWritten = 0; // what was last written over it
++
++static void Sm2ApplyOptions()
++{
++	if(!m_virtualMachine) return;
++	uint8* ram = m_virtualMachine->m_ee->m_ram;
++	auto rd = [ram](uint32 a) { uint32 v; memcpy(&v, ram + a, 4); return v; };
++	auto wr = [ram](uint32 a, uint32 v) { memcpy(ram + a, &v, 4); };
++	auto wrf = [ram](uint32 a, float v) { memcpy(ram + a, &v, 4); };
++	if(rd(0x6086A4) != 0x668A98) return; // flag name table, entry 1 = "ENVMAP_TOOL": not this game
++	uint32 opts = rd(0x608CC0);
++	if(opts && opts + 4 + 4 * 145 <= PS2::EE_RAM_SIZE)
++		wr(opts + 4 + 4 * 83, g_sm2Shadows ? 0 : 1);
++	float far;
++	memcpy(&far, ram + 0x5E57D0, 4);
++	if(g_sm2Far > 0)
++	{
++		if(far != g_sm2FarWritten) g_sm2FarSaved = far; // the game's own value (first time, or a level load set it again)
++		if(g_sm2FarSaved > 0)
++		{
++			wrf(0x5E57D0, g_sm2Far);
++			wrf(0x5E57D8, 1.0f / g_sm2Far);
++			g_sm2FarWritten = g_sm2Far;
++		}
++	}
++	else if(g_sm2FarWritten > 0)
++	{
++		if(far == g_sm2FarWritten && g_sm2FarSaved > 0)
++		{
++			wrf(0x5E57D0, g_sm2FarSaved);
++			wrf(0x5E57D8, 1.0f / g_sm2FarSaved);
++		}
++		g_sm2FarWritten = 0;
++	}
++}
++
+ enum class BootType
+ {
+ 	CD,
+@@ -184,7 +233,7 @@ void retro_get_system_av_info(struct retro_system_av_info* info)
+ 	CLog::GetInstance().Print(LOG_NAME, "%s\n", __FUNCTION__);
+ 
+ 	*info = {};
+-	info->timing.fps = 60.0;
++	info->timing.fps = getenv("PLAY_FPS") ? atof(getenv("PLAY_FPS")) : 60.0; // sm2-vita: 50 for PAL games
+ 	info->timing.sample_rate = 44100;
+ 	info->geometry.base_width = 640;
+ 	info->geometry.base_height = 448;
+@@ -393,6 +442,15 @@ void updateVars()
+ 				}
+ 			}
+ 			break;
++			case 3:
++				g_sm2Shadows = std::string(var.value) != "désactivées";
++				break;
++			case 4:
++			{
++				std::string val(var.value);
++				g_sm2Far = val.find("300") != std::string::npos ? 300.0f : val.find("150") != std::string::npos ? 150.0f : 0.0f;
++			}
++			break;
+ 			}
+ 
+ 			if(videoUpdate)
+@@ -423,6 +481,19 @@ void retro_run()
+ 	// CLog::GetInstance().Print(LOG_NAME, "%s\n", __FUNCTION__);
+ 
+ 	checkVarsUpdates();
++	Sm2ApplyOptions();
++	if(getenv("SM2_SPEEDLOG"))
++	{
++		// emulated vblanks against wall time, every 300 calls
++		static uint64 calls, v0, t0;
++		uint64 now = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
++		if(calls++ % 300 == 0)
++		{
++			if(t0) fprintf(stderr, "[SPEED] %llu calls: %.1f vblanks/s over %.1f s\n", (unsigned long long)calls, (sm2_vblanks - v0) * 1000.0 / (now - t0), (now - t0) / 1000.0);
++			v0 = sm2_vblanks;
++			t0 = now;
++		}
++	}
+ 
+ 	if(!first_run)
+ 	{
+@@ -560,7 +631,8 @@ void retro_init()
+ 	m_virtualMachine->Initialize();
+ 
+ 	//Disable frame limiter, RetroArch handles this on its own
+-	CAppConfig::GetInstance().SetPreferenceBoolean(PREF_PS2_LIMIT_FRAMERATE, false);
++	//sm2-vita: PLAY_LIMIT_FRAMERATE=1 keeps Play!'s own limiter (game speed capped at 50/60 vblanks/s)
++	CAppConfig::GetInstance().SetPreferenceBoolean(PREF_PS2_LIMIT_FRAMERATE, getenv("PLAY_LIMIT_FRAMERATE") != nullptr);
+ 	m_virtualMachine->ReloadFrameRateLimit();
+ 
+ 	SetupInputHandler();

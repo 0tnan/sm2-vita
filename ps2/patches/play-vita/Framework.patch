@@ -1,0 +1,169 @@
+diff --git a/include/AlignedAlloc.h b/include/AlignedAlloc.h
+index f5dfa9d..144ab3d 100644
+--- a/include/AlignedAlloc.h
++++ b/include/AlignedAlloc.h
+@@ -6,6 +6,9 @@
+ #else
+ #include <stdlib.h>
+ #include <unistd.h>
++#ifdef __vita__
++#include <malloc.h>
++#endif
+ #endif
+ 
+ #include "maybe_unused.h"
+@@ -17,9 +20,13 @@ static size_t framework_getpagesize()
+ 	SYSTEM_INFO si;
+ 	GetSystemInfo(&si);
+ 	return si.dwPageSize;
++#else
++#ifdef __vita__
++	return 0x1000;
+ #else
+ 	return sysconf(_SC_PAGESIZE);
+ #endif
++#endif
+ }
+ 
+ FRAMEWORK_MAYBE_UNUSED
+@@ -34,6 +41,8 @@ static void* framework_aligned_alloc(size_t allocSize, size_t alignment)
+ 		return nullptr;
+ 	}
+ 	return result;
++#elif defined(__vita__)
++	return memalign(alignment, allocSize);
+ #else
+ 	return malloc(allocSize);
+ #endif
+diff --git a/include/mpeg2/VLCTable.h b/include/mpeg2/VLCTable.h
+index b7f2cbd..19193b6 100644
+--- a/include/mpeg2/VLCTable.h
++++ b/include/mpeg2/VLCTable.h
+@@ -44,6 +44,7 @@ namespace MPEG2
+ 		VLCTABLEENTRY*	m_tableEntry;
+ 		unsigned int	m_entryCount;
+ 		unsigned int*	m_indexTable;
++		uint8			m_short[0x100]; //by the 8 next bits: entry + 1, 0 if the code is longer
+ 	};
+ 
+ };
+diff --git a/src/PathUtils.cpp b/src/PathUtils.cpp
+index f7a9f8b..0773fd6 100644
+--- a/src/PathUtils.cpp
++++ b/src/PathUtils.cpp
+@@ -75,6 +75,11 @@ fs::path PathUtils::GetAppResourcesPath()
+ 
+ fs::path PathUtils::GetPersonalDataPath()
+ {
++	//sm2-vita: keep the probe's data out of ~/Documents
++	if(const char* dataPath = getenv("PLAY_DATA_PATH"))
++	{
++		return fs::path(dataPath);
++	}
+ 	return GetRoamingDataPath();
+ }
+ 
+@@ -168,6 +173,30 @@ fs::path PathUtils::GetCachePath()
+ 	return fs::path(getenv("HOME")) / ".cache";
+ }
+ 
++#elif defined(__vita__)
++
++#define VITA_DATA_PATH "ux0:data/sm2vita"
++
++fs::path PathUtils::GetAppResourcesPath()
++{
++	return fs::path("app0:");
++}
++
++fs::path PathUtils::GetRoamingDataPath()
++{
++	return fs::path(VITA_DATA_PATH);
++}
++
++fs::path PathUtils::GetPersonalDataPath()
++{
++	return fs::path(VITA_DATA_PATH);
++}
++
++fs::path PathUtils::GetCachePath()
++{
++	return fs::path(VITA_DATA_PATH) / "cache";
++}
++
+ #else	// !DEFINED(__ANDROID__) || !DEFINED(__APPLE__) || !DEFINED(__linux__) || !DEFINED(__FreeBSD__)
+ 
+ #include <pwd.h>
+diff --git a/src/http/HttpServer.cpp b/src/http/HttpServer.cpp
+index 0071562..483c67f 100644
+--- a/src/http/HttpServer.cpp
++++ b/src/http/HttpServer.cpp
+@@ -6,6 +6,10 @@
+ #include "SocketStream.h"
+ #include "StdStreamUtils.h"
+ 
++#ifndef SOMAXCONN
++#define SOMAXCONN 128
++#endif
++
+ using namespace Framework;
+ 
+ CHttpServer::CHttpServer(uint16 port, const RequestHandler& requestHandler, const fs::path& logPath)
+diff --git a/src/mpeg2/VLCTable.cpp b/src/mpeg2/VLCTable.cpp
+index 1e98da2..827bb74 100644
+--- a/src/mpeg2/VLCTable.cpp
++++ b/src/mpeg2/VLCTable.cpp
+@@ -10,7 +10,20 @@ CVLCTable::CVLCTable(unsigned int maxBits, VLCTABLEENTRY* tableEntry, unsigned i
+ , m_entryCount(entryCount)
+ , m_indexTable(indexTable)
+ {
+-
++	for(unsigned int bits = 0; bits < 0x100; bits++)
++	{
++		m_short[bits] = 0;
++		for(unsigned int length = 1; (length <= 8) && (length <= m_maxBits) && !m_short[bits]; length++)
++		{
++			for(unsigned int j = m_indexTable[length - 1]; (j < m_entryCount) && (j < 0xFF); j++)
++			{
++				if(m_tableEntry[j].codeLength != length) break;
++				if(m_tableEntry[j].code != (bits >> (8 - length))) continue;
++				m_short[bits] = static_cast<uint8>(j + 1);
++				break;
++			}
++		}
++	}
+ }
+ 
+ CVLCTable::~CVLCTable()
+@@ -22,6 +35,31 @@ CVLCTable::DECODE_STATUS CVLCTable::TryPeekSymbol(CBitStream* stream, const VLCT
+ {
+ 	result = NULL;
+ 
++	uint32 next = 0;
++	unsigned int longest = (m_maxBits > 8) ? m_maxBits : 8;
++	if((longest <= 32) && stream->TryPeekBits_MSBF(longest, next))
++	{
++		if(auto entry = m_short[next >> (longest - 8)])
++		{
++			result = &m_tableEntry[entry - 1];
++			return DECODE_STATUS_SUCCESS;
++		}
++		for(unsigned int i = 0; i < m_maxBits; i++)
++		{
++			uint32 value = next >> (longest - i - 1);
++			for(unsigned int j = m_indexTable[i]; j < m_entryCount; j++)
++			{
++				auto entry = &m_tableEntry[j];
++				if(entry->codeLength != (i + 1)) break;
++				if(entry->code != value) continue;
++				result = entry;
++				return DECODE_STATUS_SUCCESS;
++			}
++		}
++		return DECODE_STATUS_SYMBOLNOTFOUND;
++	}
++
++	//Not enough data for the longest code
+ 	for(unsigned int i = 0; i < m_maxBits; i++)
+ 	{
+ 		uint32 value = 0;

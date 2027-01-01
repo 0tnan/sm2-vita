@@ -1,0 +1,34 @@
+wait:1000
+poke:65C0B4=3BC49BA6
+fly:125 -0.7 0 8
+shot
+fly:125 -0.7 0 8
+shot
+fly:125 -0.7 0 8
+shot
+fly:125 -0.7 0 8
+shot
+fly:125 -0.7 0 8
+shot
+fly:125 -0.7 0 8
+shot
+fly:125 -0.7 0 8
+shot
+fly:125 -0.7 0 8
+shot
+fly:125 -0.7 0 8
+shot
+fly:125 -0.7 0 8
+shot
+fly:125 -0.7 0 8
+shot
+fly:125 -0.7 0 8
+shot
+fly:125 -0.7 0 8
+shot
+fly:125 -0.7 0 8
+shot
+fly:125 -0.7 0 8
+shot
+fly:125 -0.7 0 8
+shot

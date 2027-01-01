@@ -1,0 +1,5 @@
+wait:3000
+shot
+pieces:3
+wait:300
+shot

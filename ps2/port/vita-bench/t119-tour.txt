@@ -1,0 +1,3 @@
+== t119 
+toit-a        498 im 5A35FE24 total  41.00 | emu  38.5 vif1  31.7 vif2  28.1 gs  26.0 spu  0.0 iop  8.8 core1  34.9 gpu 34.9 | 1% 15.2  errors 0
+./banc.sh:48: parse error near `}'

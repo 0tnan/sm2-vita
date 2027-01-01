@@ -1,0 +1,6 @@
+[CHECK] 69 s, vblank 3440, 1601 images: per image 166 draws, 4 scenes, 14994 vertices, 292 conversions; 37894 textures 650458 KB, 70 waits (70 targets, 0 ring), 279368 KB into targets, 804 renames
+[CHECK] 71 s, vblank 3471, 15 images: per image 866 draws, 15 scenes, 96470 vertices, 2238 conversions; 1989 textures 25271 KB, 0 waits (0 targets, 0 ring), 2160 KB into targets, 45 renames
+[CHECK] 96 s, vblank 3946, 238 images: per image 842 draws, 17 scenes, 57479 vertices, 1782 conversions; 25603 textures 352314 KB, 36 waits (36 targets, 0 ring), 34640 KB into targets, 626 renames
+[CHECK] 98 s, vblank 3977, 15 images: per image 810 draws, 18 scenes, 41712 vertices, 1696 conversions; 1365 textures 22890 KB, 0 waits (0 targets, 0 ring), 2160 KB into targets, 45 renames
+[CHECK] 104 s, vblank 4087, 55 images: per image 809 draws, 18 scenes, 41708 vertices, 1696 conversions; 5005 textures 83933 KB, 0 waits (0 targets, 0 ring), 7920 KB into targets, 165 renames
+targets created: 51

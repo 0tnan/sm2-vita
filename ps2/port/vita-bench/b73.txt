@@ -1,0 +1,5 @@
+== b73 
+nanto-a       498 im 5B87D9E4 total  49.93 | emu  43.4 vif1  39.9 vif2  33.3 gs  31.6 spu  3.2 iop  5.6 core1  40.4 gpu 23.9 | 1% 12.7  errors 0
+livraison-a   498 im 5D5641F0 total  44.74 | emu  42.0 vif1  32.7 vif2  27.1 gs  28.2 spu  2.3 iop  5.1 core1  35.6 gpu 29.7 | 1% 16.1  errors 0
+toit-b        497 im 5C945E61 total  48.95 | emu  43.0 vif1  38.6 vif2  32.0 gs  32.0 spu  3.0 iop  5.6 core1  40.6 gpu 37.3 | 1% 16.1  errors 0
+toit-d        500 im 59960332 total  41.47 | emu  40.2 vif1  31.1 vif2  26.1 gs  22.0 spu  3.4 iop  5.1 core1  30.5 gpu 32.0 | 1% 20.4  errors 0

@@ -1,0 +1,4 @@
+float4 main(float4 vCol : COLOR) : COLOR
+{
+	return float4(vCol.rgb * 2.0, 1.0);
+}

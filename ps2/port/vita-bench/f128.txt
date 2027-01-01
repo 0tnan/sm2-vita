@@ -1,0 +1,10 @@
+== f128 
+livraison-b   478 im 5AFBFF37 total  48.95 | emu  43.2 vif1  39.0 vif2  35.0 gs  36.2 spu  0.0 iop  8.2 core1  44.4 gpu 24.1 | 1% 20.8  errors 0
+== f128 
+nanto-b       494 im 5C54017E total  46.91 | emu  41.5 vif1  37.9 vif2  31.2 gs  33.6 spu  0.0 iop  8.9 core1  42.5 gpu 22.5 | 1% 16.1  errors 0
+nanto-f       488 im 5B729123 total  46.82 | emu  41.1 vif1  37.6 vif2  32.4 gs  33.1 spu  0.0 iop  8.7 core1  41.8 gpu 25.9 | 1% 17.5  errors 0
+toit-b        486 im 5C3B7308 total  46.89 | emu  41.4 vif1  37.8 vif2  32.8 gs  33.3 spu  0.0 iop  8.9 core1  42.1 gpu 29.7 | 1% 16.1  errors 0
+toit-e        500 im 5A233DA5 total  43.66 | emu  39.0 vif1  33.7 vif2  30.2 gs  31.4 spu  0.0 iop  8.6 core1  40.0 gpu 28.2 | 1% 15.6  errors 0
+== f128w guet=20000
+livraison-b   477 im 5B097526 total  47.91 | emu  43.2 vif1  39.5 vif2  35.4 gs  36.1 spu  0.0 iop  8.1 core1  44.2 gpu 0.0 | 1% 20.0  errors 0
+nanto-b       492 im 5C80B321 total  45.68 | emu  41.3 vif1  37.6 vif2  30.9 gs  32.7 spu  0.0 iop  8.9 core1  41.6 gpu 0.0 | 1% 16.7  errors 0

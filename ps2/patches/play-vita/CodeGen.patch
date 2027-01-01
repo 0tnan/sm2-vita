@@ -1,0 +1,1039 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 836114a..65e2219 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -78,6 +78,7 @@ add_library(CodeGen
+ 	src/LiteralPool.cpp
+ 	src/MachoObjectFile.cpp
+ 	src/MemoryFunction.cpp
++	src/VitaCodeArena.cpp
+ 	src/ObjectFile.cpp
+ 	src/WasmModuleBuilder.cpp
+ 	src/X86Assembler.cpp
+@@ -109,6 +110,7 @@ add_library(CodeGen
+ 	include/MachoDefs.h
+ 	include/MachoObjectFile.h
+ 	include/MemoryFunction.h
++	include/VitaCodeArena.h
+ 	include/ObjectFile.h
+ 	include/WasmDefs.h
+ 	include/WasmModuleBuilder.h
+diff --git a/include/Jitter_CodeGen_AArch32.h b/include/Jitter_CodeGen_AArch32.h
+index 8863058..12e9a71 100644
+--- a/include/Jitter_CodeGen_AArch32.h
++++ b/include/Jitter_CodeGen_AArch32.h
+@@ -722,6 +722,8 @@ namespace Jitter
+ 		void Emit_Md_Shift_MemMemCst(const STATEMENT&);
+ 
+ 		void Emit_Md_Mov_MemMem(const STATEMENT&);
++	void Emit_Md_ScalarS_MemMemMem(const STATEMENT&);
++	void Emit_Md_ToSingleI32_MemMem(const STATEMENT&);
+ 		void Emit_Md_DivS_MemMemMem(const STATEMENT&);
+ 
+ 		void Emit_Md_Srl256_MemMemVar(const STATEMENT&);
+diff --git a/include/Jitter_SymbolRef.h b/include/Jitter_SymbolRef.h
+index 76ed942..8e4aa30 100644
+--- a/include/Jitter_SymbolRef.h
++++ b/include/Jitter_SymbolRef.h
+@@ -12,6 +12,7 @@ namespace Jitter
+ 
+ 		CSymbolRef(const SymbolPtr& symbol, int version = UNVERSIONED)
+ 		    : m_symbol(symbol)
++		    , m_rawSymbol(symbol.get())
+ 		    , m_version(version)
+ 		{
+ 		}
+@@ -21,6 +22,12 @@ namespace Jitter
+ 			return m_symbol.lock();
+ 		}
+ 
++		//The symbol table of the block keeps the symbol alive as long as a statement uses it
++		CSymbol* GetRawSymbol() const
++		{
++			return m_rawSymbol;
++		}
++
+ 		std::string ToString() const
+ 		{
+ 			return GetSymbol()->ToString();
+@@ -29,7 +36,7 @@ namespace Jitter
+ 		bool Equals(CSymbolRef* symbolRef) const
+ 		{
+ 			if(!symbolRef) return false;
+-			return (m_version == symbolRef->m_version) && GetSymbol()->Equals(symbolRef->GetSymbol().get());
++			return (m_version == symbolRef->m_version) && m_rawSymbol->Equals(symbolRef->m_rawSymbol);
+ 		}
+ 
+ 		int GetVersion() const
+@@ -44,6 +51,7 @@ namespace Jitter
+ 
+ 	private:
+ 		WeakSymbolPtr m_symbol;
++		CSymbol* m_rawSymbol = nullptr;
+ 		int m_version = UNVERSIONED;
+ 	};
+ 
+@@ -53,7 +61,7 @@ namespace Jitter
+ 	static CSymbol* dynamic_symbolref_cast(SYM_TYPE type, const SymbolRefPtr& symbolRef)
+ 	{
+ 		if(!symbolRef) return nullptr;
+-		auto result = symbolRef->GetSymbol().get();
++		auto result = symbolRef->GetRawSymbol();
+ 		if(result->m_type != type) return nullptr;
+ 		return result;
+ 	}
+diff --git a/include/MemoryFunction.h b/include/MemoryFunction.h
+index fca4a0f..04bfa54 100644
+--- a/include/MemoryFunction.h
++++ b/include/MemoryFunction.h
+@@ -28,6 +28,7 @@ public:
+ 
+ 	void BeginModify();
+ 	void EndModify();
++	void Patch(size_t offset, const void*, size_t); // the same for a few bytes, the only way on the Vita
+ 
+ 	CMemoryFunction CreateInstance();
+ 
+diff --git b/include/VitaCodeArena.h b/include/VitaCodeArena.h
+new file mode 100644
+index 0000000..803e399
+--- /dev/null
++++ b/include/VitaCodeArena.h
+@@ -0,0 +1,13 @@
++#pragma once
++#include <cstddef>
++
++// JIT code memory on the PS Vita: one executable block (VM domain) shared by
++// every CMemoryFunction, 16-byte aligned pieces, first fit, neighbours merged.
++namespace VitaCodeArena
++{
++	bool Init(size_t bytes);
++	void* Alloc(size_t bytes);
++	void Free(void* ptr);
++	void Write(void* to, const void* from, size_t bytes); // from any thread; ready to run on return
++	size_t GetUsed();
++}
+diff --git a/src/Jitter_CodeGen_AArch32_Md.cpp b/src/Jitter_CodeGen_AArch32_Md.cpp
+index 9554a07..a972c96 100644
+--- a/src/Jitter_CodeGen_AArch32_Md.cpp
++++ b/src/Jitter_CodeGen_AArch32_Md.cpp
+@@ -183,6 +183,62 @@ void CCodeGen_AArch32::Emit_Md_Shift_MemMemCst(const STATEMENT& statement)
+ 	m_assembler.Vst1_32x4(dstReg, dstAddrReg);
+ }
+ 
++//NEON always rounds to nearest. The PS2's vector units truncate, and games count on it
++//(integers made by adding to a constant), so when that matters each element goes through
++//the VFP, which follows FPSCR.
++void CCodeGen_AArch32::Emit_Md_ScalarS_MemMemMem(const STATEMENT& statement)
++{
++	auto dst = statement.dst->GetSymbol().get();
++	auto src1 = statement.src1->GetSymbol().get();
++	auto src2 = statement.src2->GetSymbol().get();
++
++	LoadMemory128AddressInRegister(CAArch32Assembler::r0, dst);
++	LoadMemory128AddressInRegister(CAArch32Assembler::r1, src1);
++	LoadMemory128AddressInRegister(CAArch32Assembler::r2, src2);
++
++	auto dstReg = CAArch32Assembler::q0;
++	auto src1Reg = CAArch32Assembler::q1;
++	auto src2Reg = CAArch32Assembler::q2;
++	m_assembler.Vld1_32x4(src1Reg, CAArch32Assembler::r1);
++	m_assembler.Vld1_32x4(src2Reg, CAArch32Assembler::r2);
++	for(unsigned int i = 0; i < 4; i++)
++	{
++		auto d = static_cast<CAArch32Assembler::SINGLE_REGISTER>(dstReg * 2 + i);
++		auto a = static_cast<CAArch32Assembler::SINGLE_REGISTER>(src1Reg * 2 + i);
++		auto b = static_cast<CAArch32Assembler::SINGLE_REGISTER>(src2Reg * 2 + i);
++		switch(statement.op)
++		{
++		case OP_MD_ADD_S:
++			m_assembler.Vadd_F32(d, a, b);
++			break;
++		case OP_MD_SUB_S:
++			m_assembler.Vsub_F32(d, a, b);
++			break;
++		default:
++			assert(statement.op == OP_MD_MUL_S);
++			m_assembler.Vmul_F32(d, a, b);
++			break;
++		}
++	}
++	m_assembler.Vst1_32x4(dstReg, CAArch32Assembler::r0);
++}
++
++void CCodeGen_AArch32::Emit_Md_ToSingleI32_MemMem(const STATEMENT& statement)
++{
++	LoadMemory128AddressInRegister(CAArch32Assembler::r0, statement.dst->GetSymbol().get());
++	LoadMemory128AddressInRegister(CAArch32Assembler::r1, statement.src1->GetSymbol().get());
++
++	auto dstReg = CAArch32Assembler::q0;
++	auto src1Reg = CAArch32Assembler::q1;
++	m_assembler.Vld1_32x4(src1Reg, CAArch32Assembler::r1);
++	for(unsigned int i = 0; i < 4; i++)
++	{
++		m_assembler.Vcvt_F32_S32(static_cast<CAArch32Assembler::SINGLE_REGISTER>(dstReg * 2 + i),
++		                         static_cast<CAArch32Assembler::SINGLE_REGISTER>(src1Reg * 2 + i));
++	}
++	m_assembler.Vst1_32x4(dstReg, CAArch32Assembler::r0);
++}
++
+ void CCodeGen_AArch32::Emit_Md_Mov_MemMem(const STATEMENT& statement)
+ {
+ 	auto dst = statement.dst->GetSymbol().get();
+@@ -836,9 +892,9 @@ CCodeGen_AArch32::CONSTMATCHER CCodeGen_AArch32::g_mdConstMatchers[] =
+ 	{ OP_MD_MAX_H, MATCH_MEMORY128, MATCH_MEMORY128, MATCH_MEMORY128, MATCH_NIL, &CCodeGen_AArch32::Emit_Md_MemMemMem<MDOP_MAXH> },
+ 	{ OP_MD_MAX_W, MATCH_MEMORY128, MATCH_MEMORY128, MATCH_MEMORY128, MATCH_NIL, &CCodeGen_AArch32::Emit_Md_MemMemMem<MDOP_MAXW> },
+ 
+-	{ OP_MD_ADD_S, MATCH_MEMORY128, MATCH_MEMORY128, MATCH_MEMORY128, MATCH_NIL, &CCodeGen_AArch32::Emit_Md_MemMemMem<MDOP_ADDS> },
+-	{ OP_MD_SUB_S, MATCH_MEMORY128, MATCH_MEMORY128, MATCH_MEMORY128, MATCH_NIL, &CCodeGen_AArch32::Emit_Md_MemMemMem<MDOP_SUBS> },
+-	{ OP_MD_MUL_S, MATCH_MEMORY128, MATCH_MEMORY128, MATCH_MEMORY128, MATCH_NIL, &CCodeGen_AArch32::Emit_Md_MemMemMem<MDOP_MULS> },
++	{ OP_MD_ADD_S, MATCH_MEMORY128, MATCH_MEMORY128, MATCH_MEMORY128, MATCH_NIL, &CCodeGen_AArch32::Emit_Md_ScalarS_MemMemMem },
++	{ OP_MD_SUB_S, MATCH_MEMORY128, MATCH_MEMORY128, MATCH_MEMORY128, MATCH_NIL, &CCodeGen_AArch32::Emit_Md_ScalarS_MemMemMem },
++	{ OP_MD_MUL_S, MATCH_MEMORY128, MATCH_MEMORY128, MATCH_MEMORY128, MATCH_NIL, &CCodeGen_AArch32::Emit_Md_ScalarS_MemMemMem },
+ 	{ OP_MD_DIV_S, MATCH_MEMORY128, MATCH_MEMORY128, MATCH_MEMORY128, MATCH_NIL, &CCodeGen_AArch32::Emit_Md_DivS_MemMemMem       },
+ 
+ 	{ OP_MD_ABS_S, MATCH_MEMORY128, MATCH_MEMORY128, MATCH_NIL,       MATCH_NIL, &CCodeGen_AArch32::Emit_Md_MemMem<MDOP_ABSS>      },
+@@ -870,7 +926,7 @@ CCodeGen_AArch32::CONSTMATCHER CCodeGen_AArch32::g_mdConstMatchers[] =
+ 	{ OP_MD_MAKECLIP, MATCH_VARIABLE, MATCH_MEMORY128, MATCH_MEMORY128, MATCH_MEMORY128, &CCodeGen_AArch32::Emit_Md_MakeClip_VarMemMemMem },
+ 	{ OP_MD_MAKESZ,   MATCH_VARIABLE, MATCH_MEMORY128, MATCH_NIL,       MATCH_NIL,       &CCodeGen_AArch32::Emit_Md_MakeSz_VarMem         },
+ 
+-	{ OP_MD_TOSINGLE_I32,    MATCH_MEMORY128, MATCH_MEMORY128, MATCH_NIL, MATCH_NIL, &CCodeGen_AArch32::Emit_Md_MemMem<MDOP_TOSINGLE_I32> },
++	{ OP_MD_TOSINGLE_I32,    MATCH_MEMORY128, MATCH_MEMORY128, MATCH_NIL, MATCH_NIL, &CCodeGen_AArch32::Emit_Md_ToSingleI32_MemMem },
+ 	{ OP_MD_TOINT32_TRUNC_S, MATCH_MEMORY128, MATCH_MEMORY128, MATCH_NIL, MATCH_NIL, &CCodeGen_AArch32::Emit_Md_MemMem<MDOP_TOINT32_S>    },
+ 
+ 	{ OP_MOV, MATCH_MEMORY128, MATCH_MEMORY128, MATCH_NIL, MATCH_NIL, &CCodeGen_AArch32::Emit_Md_Mov_MemMem },
+diff --git a/src/Jitter_Optimize.cpp b/src/Jitter_Optimize.cpp
+index 3c33fae..afe854a 100644
+--- a/src/Jitter_Optimize.cpp
++++ b/src/Jitter_Optimize.cpp
+@@ -1,6 +1,8 @@
+ #include <assert.h>
+ #include <vector>
+ #include <algorithm>
++#include <unordered_map>
++#include <unordered_set>
+ #include "Jitter.h"
+ #include "BitManip.h"
+ 
+@@ -14,6 +16,16 @@
+ 
+ using namespace Jitter;
+ 
++//Same key means equal references (see CSymbolRef::Equals), for anything but 64-bit
++//constants and pointers
++static uint64 MakeSymbolRefKey(const SymbolRefPtr& symbolRef)
++{
++	auto symbol = symbolRef->GetRawSymbol();
++	return static_cast<uint64>(symbol->m_valueLow) |
++	       (static_cast<uint64>(symbol->m_type) << 32) |
++	       (static_cast<uint64>(static_cast<uint32>(symbolRef->GetVersion() + 1)) << 37);
++}
++
+ unsigned int CJitter::CRelativeVersionManager::GetRelativeVersion(uint32 relativeId)
+ {
+ 	RelativeVersionMap::const_iterator versionIterator(m_relativeVersions.find(relativeId));
+@@ -1120,39 +1132,27 @@ bool CJitter::MergeBlocks()
+ 
+ bool CJitter::ConstantPropagation(StatementList& statements)
+ {
++	//Single forward pass. The first definition of an operand is the one that counts.
+ 	bool changed = false;
++	std::unordered_map<uint64, SymbolRefPtr> constants;
+ 
+-	for(StatementList::iterator outerStatementIterator(statements.begin());
+-	    statements.end() != outerStatementIterator; ++outerStatementIterator)
++	for(auto& statement : statements)
+ 	{
+-		STATEMENT& outerStatement(*outerStatementIterator);
+-
+-		if(outerStatement.op != OP_MOV) continue;
+-
+-		CSymbol* constant = dynamic_symbolref_cast(SYM_CONSTANT, outerStatement.src1);
+-		if(constant == NULL)
+-		{
+-			constant = dynamic_symbolref_cast(SYM_CONSTANT64, outerStatement.src1);
+-		}
+-		if(!constant) continue;
+-
+-		//Find anything that uses this operand and replace it with the constant
+-		for(StatementList::iterator innerStatementIterator(outerStatementIterator);
+-		    statements.end() != innerStatementIterator; ++innerStatementIterator)
+-		{
+-			if(outerStatementIterator == innerStatementIterator) continue;
+-
+-			auto& innerStatement(*innerStatementIterator);
+-
+-			innerStatement.VisitSources(
+-			    [&](SymbolRefPtr& symbol, bool) {
+-				    if(symbol->Equals(outerStatement.dst.get()))
+-				    {
+-					    symbol = outerStatement.src1;
+-					    changed = true;
+-				    }
++		if(!constants.empty())
++		{
++			statement.VisitSources(
++			    [&](SymbolRefPtr& symbolRef, bool) {
++				    if(symbolRef->GetRawSymbol()->IsConstant()) return;
++				    auto constantIterator = constants.find(MakeSymbolRefKey(symbolRef));
++				    if(constantIterator == std::end(constants)) return;
++				    symbolRef = constantIterator->second;
++				    changed = true;
+ 			    });
+ 		}
++
++		if(statement.op != OP_MOV) continue;
++		if(!statement.src1->GetRawSymbol()->IsConstant()) continue;
++		constants.emplace(MakeSymbolRefKey(statement.dst), statement.src1);
+ 	}
+ 	return changed;
+ }
+@@ -1211,7 +1211,7 @@ bool CJitter::CopyPropagation(StatementList& statements)
+ 		uint32 count = 0;
+ 		StatementList::iterator lastUse;
+ 	};
+-	std::map<SymbolPtr, USAGEINFO> usageInfos;
++	std::unordered_map<const CSymbol*, USAGEINFO> usageInfos;
+ 
+ 	for(auto statementIterator(statements.begin());
+ 	    statements.end() != statementIterator; ++statementIterator)
+@@ -1220,7 +1220,7 @@ bool CJitter::CopyPropagation(StatementList& statements)
+ 
+ 		statement.VisitSources(
+ 		    [&](const SymbolRefPtr& symbolRef, bool) {
+-			    auto symbol = symbolRef->GetSymbol();
++			    auto symbol = symbolRef->GetRawSymbol();
+ 			    if(symbol->IsRelative()) return;
+ 			    if(symbol->IsConstant()) return;
+ 			    auto& usageInfo = usageInfos[symbol];
+@@ -1241,12 +1241,12 @@ bool CJitter::CopyPropagation(StatementList& statements)
+ 		if(outerDstSymbol == NULL) continue;
+ 
+ 		//Don't mess with relatives
+-		if(outerDstSymbol->GetSymbol()->IsRelative())
++		if(outerDstSymbol->GetRawSymbol()->IsRelative())
+ 		{
+ 			continue;
+ 		}
+ 
+-		auto usageInfoIterator = usageInfos.find(outerDstSymbol->GetSymbol());
++		auto usageInfoIterator = usageInfos.find(outerDstSymbol->GetRawSymbol());
+ 		if(usageInfoIterator == std::end(usageInfos))
+ 		{
+ 			continue;
+@@ -1339,63 +1339,79 @@ bool CJitter::CopyPropagation(StatementList& statements)
+ bool CJitter::CommonExpressionElimination(VERSIONED_STATEMENT_LIST& versionedStatementList)
+ {
+ 	bool changed = false;
+-	std::vector<StatementList::const_iterator> tempDefs;
++	//Definitions of temporaries, in order: by operation, and by operation and first source
++	std::unordered_map<uint32, std::vector<const STATEMENT*>> opDefs;
++	std::unordered_map<uint64, std::vector<const STATEMENT*>> srcDefs;
+ 	std::unordered_map<SymbolPtr, SymbolPtr> tempReplaceMap;
+-	tempDefs.reserve(versionedStatementList.statements.size());
+ 
+-	for(auto statementIterator(versionedStatementList.statements.begin());
+-	    versionedStatementList.statements.end() != statementIterator; ++statementIterator)
++	static const auto makeSrcKey =
++	    [](const STATEMENT& statement) {
++		    auto symbol = statement.src1->GetRawSymbol();
++		    uint64 key = MakeSymbolRefKey(statement.src1) ^ (static_cast<uint64>(symbol->m_valueHigh) << 16);
++		    return (key * 0x9E3779B97F4A7C15ULL) + static_cast<uint64>(statement.op);
++	    };
++
++	for(auto& statement : versionedStatementList.statements)
+ 	{
+-		auto& statement(*statementIterator);
++		bool isNewDef = false;
+ 
+ 		//If this is a statement defining a temporary
+ 		if(
+ 		    (statement.op != OP_RETVAL) &&
+ 		    (statement.dst) &&
+-		    (statement.dst->GetSymbol()->IsTemporary()))
++		    (statement.dst->GetRawSymbol()->IsTemporary()))
+ 		{
+-			const auto& newTemp = statement.dst->GetSymbol();
+-
+-			bool found = false;
+-			//Check if our temporary already has a similar definition
+-			for(const auto& tempDef : tempDefs)
++			isNewDef = true;
++			const std::vector<const STATEMENT*>* tempDefs = nullptr;
++			if(statement.src1)
+ 			{
+-				const auto& tempDefStatement = *tempDef;
+-				assert(tempDefStatement.dst);
+-				const auto& temp = tempDefStatement.dst;
+-				if(statement.op != tempDefStatement.op) continue;
+-				if(statement.jmpCondition != tempDefStatement.jmpCondition) continue;
+-				if(statement.src1 && !statement.src1->Equals(tempDefStatement.src1.get())) continue;
+-				if(statement.src2 && !statement.src2->Equals(tempDefStatement.src2.get())) continue;
+-				if(statement.src3 && !statement.src3->Equals(tempDefStatement.src3.get())) continue;
+-				auto [_, inserted] = tempReplaceMap.insert(std::make_pair(newTemp, temp->GetSymbol()));
+-				assert(inserted);
+-				found = true;
+-				//We assume the first replacement we find is gonna be the best
+-				break;
++				auto defsIterator = srcDefs.find(makeSrcKey(statement));
++				if(defsIterator != std::end(srcDefs)) tempDefs = &defsIterator->second;
+ 			}
+-
+-			//We haven't found a replacement for our definition, assume it's new
+-			if(!found)
++			else
++			{
++				auto defsIterator = opDefs.find(statement.op);
++				if(defsIterator != std::end(opDefs)) tempDefs = &defsIterator->second;
++			}
++			//Check if our temporary already has a similar definition
++			if(tempDefs)
+ 			{
+-				tempDefs.push_back(statementIterator);
++				for(const auto* tempDef : *tempDefs)
++				{
++					const auto& tempDefStatement = *tempDef;
++					if(statement.op != tempDefStatement.op) continue;
++					if(statement.jmpCondition != tempDefStatement.jmpCondition) continue;
++					if(statement.src1 && !statement.src1->Equals(tempDefStatement.src1.get())) continue;
++					if(statement.src2 && !statement.src2->Equals(tempDefStatement.src2.get())) continue;
++					if(statement.src3 && !statement.src3->Equals(tempDefStatement.src3.get())) continue;
++					tempReplaceMap.insert(std::make_pair(statement.dst->GetSymbol(), tempDefStatement.dst->GetSymbol()));
++					//We assume the first replacement we find is gonna be the best
++					isNewDef = false;
++					break;
++				}
+ 			}
+ 		}
+ 
+-		if(tempReplaceMap.empty())
++		if(!tempReplaceMap.empty())
+ 		{
+-			continue;
++			statement.VisitSources(
++			    [&](SymbolRefPtr& innerSymbolRef, bool) {
++				    if(!innerSymbolRef->GetRawSymbol()->IsTemporary()) return;
++				    if(auto tempReplaceIterator = tempReplaceMap.find(innerSymbolRef->GetSymbol()); tempReplaceIterator != std::end(tempReplaceMap))
++				    {
++					    innerSymbolRef = MakeSymbolRef(tempReplaceIterator->second);
++					    changed = true;
++				    }
++			    });
+ 		}
+ 
+-		statement.VisitSources(
+-		    [&](SymbolRefPtr& innerSymbolRef, bool) {
+-			    if(!innerSymbolRef->GetSymbol()->IsTemporary()) return;
+-			    if(auto tempReplaceIterator = tempReplaceMap.find(innerSymbolRef->GetSymbol()); tempReplaceIterator != std::end(tempReplaceMap))
+-			    {
+-				    innerSymbolRef = MakeSymbolRef(tempReplaceIterator->second);
+-				    changed = true;
+-			    }
+-		    });
++		//We haven't found a replacement for our definition, assume it's new.
++		//Filed under its final sources: that's what the next statements will see.
++		if(isNewDef)
++		{
++			opDefs[statement.op].push_back(&statement);
++			if(statement.src1) srcDefs[makeSrcKey(statement)].push_back(&statement);
++		}
+ 	}
+ 
+ 	return changed;
+@@ -1501,179 +1517,173 @@ bool CJitter::MergeCmpSelectOps(StatementList& statements)
+ 
+ bool CJitter::DeadcodeElimination(VERSIONED_STATEMENT_LIST& versionedStatementList)
+ {
+-	bool changed = false;
++	//Single backward pass, remembering what the statements already seen (the ones
++	//coming after the current one) read.
++	auto& statements = versionedStatementList.statements;
+ 
+-	typedef std::list<StatementList::iterator> ToDeleteList;
++	typedef std::vector<StatementList::iterator> ToDeleteList;
+ 	ToDeleteList toDelete;
+ 
+-	for(auto outerStatementIterator(versionedStatementList.statements.begin());
+-	    versionedStatementList.statements.end() != outerStatementIterator; ++outerStatementIterator)
++	std::unordered_set<uint64> usedRefs;
++	//Words of the context read through something else than a SYM_RELATIVE
++	std::vector<bool> usedWords;
++	//SYM_RELATIVE that are not aligned on a word: these can alias one another
++	std::vector<const CSymbol*> unalignedRelatives;
++
++	static const auto getLastWord = [](const CSymbol* symbol) { return (symbol->m_valueLow + symbol->GetSize() - 1) / 4; };
++
++	for(auto statementIterator = statements.end(); statementIterator != statements.begin();)
+ 	{
+-		auto& outerStatement(*outerStatementIterator);
+-		const auto& symbolRef(outerStatement.dst);
++		--statementIterator;
++		const auto& statement(*statementIterator);
++		const auto& symbolRef(statement.dst);
+ 
+-		CSymbol* candidate = nullptr;
+-		if(symbolRef && symbolRef->GetSymbol()->IsTemporary())
+-		{
+-			candidate = symbolRef->GetSymbol().get();
+-		}
+-		else if(auto relativeSymbol = dynamic_symbolref_cast(SYM_RELATIVE, symbolRef))
++		const CSymbol* candidate = nullptr;
++		if(symbolRef)
+ 		{
+-			assert(symbolRef->IsVersioned());
+-			if(symbolRef->GetVersion() != versionedStatementList.relativeVersions.GetRelativeVersion(relativeSymbol->m_valueLow))
++			auto symbol = symbolRef->GetRawSymbol();
++			if(symbol->IsTemporary())
++			{
++				candidate = symbol;
++			}
++			else if(symbol->m_type == SYM_RELATIVE)
+ 			{
+-				candidate = relativeSymbol;
++				assert(symbolRef->IsVersioned());
++				if(symbolRef->GetVersion() != static_cast<int>(versionedStatementList.relativeVersions.GetRelativeVersion(symbol->m_valueLow)))
++				{
++					candidate = symbol;
++				}
+ 			}
+ 		}
+ 
+-		if(!candidate) continue;
+-
+-		//Look for any possible use of this symbol
+-		bool used = false;
+-		for(auto innerStatementIterator(outerStatementIterator);
+-		    versionedStatementList.statements.end() != innerStatementIterator; ++innerStatementIterator)
++		if(candidate)
+ 		{
+-			if(outerStatementIterator == innerStatementIterator) continue;
+-
+-			const auto& innerStatement(*innerStatementIterator);
+-
+-			innerStatement.VisitSources(
+-			    [&](const SymbolRefPtr& innerSymbolRef, bool) {
+-				    if(innerSymbolRef->Equals(symbolRef.get()))
+-				    {
+-					    used = true;
+-					    return;
+-				    }
++			bool used = usedRefs.find(MakeSymbolRefKey(symbolRef)) != std::end(usedRefs);
++			if(!used && candidate->IsRelative())
++			{
++				for(uint32 word = candidate->m_valueLow / 4; word <= getLastWord(candidate); word++)
++				{
++					used |= (word < usedWords.size()) && usedWords[word];
++				}
++				if(candidate->m_valueLow & 3)
++				{
++					//Can overlap the aligned ones too: don't take chances
++					used = true;
++				}
++				for(auto relative : unalignedRelatives)
++				{
++					used |= !relative->Equals(const_cast<CSymbol*>(candidate)) && relative->Aliases(const_cast<CSymbol*>(candidate));
++				}
++			}
++			if(!used)
++			{
++				//Kill it!
++				toDelete.push_back(statementIterator);
++			}
++		}
+ 
+-				    auto symbol(innerSymbolRef->GetSymbol());
+-				    if(!symbol->Equals(candidate) && symbol->Aliases(candidate))
++		statement.VisitSources(
++		    [&](const SymbolRefPtr& innerSymbolRef, bool) {
++			    auto symbol = innerSymbolRef->GetRawSymbol();
++			    if(symbol->IsTemporary())
++			    {
++				    usedRefs.insert(MakeSymbolRefKey(innerSymbolRef));
++			    }
++			    else if(symbol->m_type == SYM_RELATIVE)
++			    {
++				    usedRefs.insert(MakeSymbolRefKey(innerSymbolRef));
++				    if(symbol->m_valueLow & 3) unalignedRelatives.push_back(symbol);
++			    }
++			    else if(symbol->IsRelative())
++			    {
++				    uint32 lastWord = getLastWord(symbol);
++				    if(lastWord >= usedWords.size()) usedWords.resize(lastWord + 1);
++				    for(uint32 word = symbol->m_valueLow / 4; word <= lastWord; word++)
+ 				    {
+-					    used = true;
+-					    return;
++					    usedWords[word] = true;
+ 				    }
+-			    });
+-
+-			if(used) break;
+-		}
+-
+-		if(!used)
+-		{
+-			//Kill it!
+-			toDelete.push_back(outerStatementIterator);
+-		}
++			    }
++		    });
+ 	}
+ 
+-	for(ToDeleteList::const_iterator deleteIterator(toDelete.begin());
+-	    toDelete.end() != deleteIterator; ++deleteIterator)
++	for(const auto& statementIterator : toDelete)
+ 	{
+-		versionedStatementList.statements.erase(*deleteIterator);
+-		changed = true;
++		statements.erase(statementIterator);
+ 	}
+ 
+-	return changed;
++	return !toDelete.empty();
+ }
+ 
+ void CJitter::CoalesceTemporaries(BASIC_BLOCK& basicBlock)
+ {
+-	typedef std::vector<CSymbol*> EncounteredTempList;
+-	EncounteredTempList encounteredTemps;
++	//Single forward pass: a temporary being defined takes the place of the first one
++	//of its type (in order of appearance) that isn't used by any of the next statements.
++	struct TEMPINFO
++	{
++		CSymbol* symbol = nullptr;
++		unsigned int lastUse = 0;       //Index of the last statement mentioning this name
++		TEMPINFO* name = nullptr;       //What this temporary is called from now on
++		std::vector<TEMPINFO*> aliases; //Temporaries currently going by this name
++	};
++	std::unordered_map<uint64, TEMPINFO> temps;
+ 
+-	for(auto outerStatementIterator(basicBlock.statements.begin());
+-	    basicBlock.statements.end() != outerStatementIterator; ++outerStatementIterator)
++	unsigned int statementIndex = 0;
++	for(const auto& statement : basicBlock.statements)
+ 	{
+-		auto& outerStatement(*outerStatementIterator);
++		statement.VisitOperands(
++		    [&](const SymbolRefPtr& symbolRef, bool) {
++			    auto symbol = symbolRef->GetRawSymbol();
++			    if(!symbol->IsTemporary()) return;
++			    auto& temp = temps[MakeSymbolRefKey(symbolRef)];
++			    if(!temp.symbol)
++			    {
++				    temp.symbol = symbol;
++				    temp.name = &temp;
++				    temp.aliases.push_back(&temp);
++			    }
++			    temp.lastUse = statementIndex;
++		    });
++		statementIndex++;
++	}
+ 
+-		if(!outerStatement.dst) continue;
+-		if(!outerStatement.dst->GetSymbol()->IsTemporary()) continue;
++	std::unordered_map<uint32, std::vector<TEMPINFO*>> encounteredTemps;
+ 
+-		auto tempSymbol = outerStatement.dst->GetSymbol().get();
+-		CSymbol* candidate = nullptr;
++	statementIndex = 0;
++	for(auto& statement : basicBlock.statements)
++	{
++		statement.VisitOperands(
++		    [&](SymbolRefPtr& symbolRef, bool) {
++			    if(!symbolRef->GetRawSymbol()->IsTemporary()) return;
++			    auto& temp = temps.find(MakeSymbolRefKey(symbolRef))->second;
++			    if(temp.name == &temp) return;
++			    symbolRef = MakeSymbolRef(MakeSymbol(temp.name->symbol->m_type, temp.name->symbol->m_valueLow));
++		    });
+ 
+-		//Check for a possible replacement
+-		for(auto* encounteredTemp : encounteredTemps)
++		if(statement.dst && statement.dst->GetRawSymbol()->IsTemporary())
+ 		{
+-			if(encounteredTemp->m_type != tempSymbol->m_type) continue;
+-
+-			//Look for any possible use of this symbol
+-			bool used = false;
+-
+-			for(auto innerStatementIterator(outerStatementIterator);
+-			    basicBlock.statements.end() != innerStatementIterator; ++innerStatementIterator)
++			//Operands carry their current name at this point
++			auto temp = &temps.find(MakeSymbolRefKey(statement.dst))->second;
++			auto& candidates = encounteredTemps[temp->symbol->m_type];
++			auto candidateIterator = std::find_if(candidates.begin(), candidates.end(),
++			                                      [&](const TEMPINFO* candidate) { return candidate->lastUse <= statementIndex; });
++			if(candidateIterator == candidates.end())
+ 			{
+-				if(outerStatementIterator == innerStatementIterator) continue;
+-
+-				const auto& innerStatement(*innerStatementIterator);
+-				innerStatement.VisitOperands(
+-				    [&](const SymbolRefPtr& symbolRef, bool) {
+-					    auto symbol = symbolRef->GetSymbol();
+-					    if(symbol->Equals(encounteredTemp))
+-					    {
+-						    used = true;
+-					    }
+-				    });
+-
+-				if(used) break;
++				candidates.push_back(temp);
+ 			}
+-
+-			if(!used)
+-			{
+-				candidate = encounteredTemp;
+-				break;
+-			}
+-		}
+-
+-		if(candidate == nullptr)
+-		{
+-			encounteredTemps.push_back(tempSymbol);
+-		}
+-		else
+-		{
+-			auto candidatePtr = MakeSymbol(candidate->m_type, candidate->m_valueLow);
+-
+-			outerStatement.dst = MakeSymbolRef(candidatePtr);
+-
+-			//Replace all occurences of this temp with the candidate
+-			for(auto innerStatementIterator(outerStatementIterator);
+-			    basicBlock.statements.end() != innerStatementIterator; ++innerStatementIterator)
++			else if(auto candidate = *candidateIterator; candidate != temp)
+ 			{
+-				if(outerStatementIterator == innerStatementIterator) continue;
+-
+-				auto& innerStatement(*innerStatementIterator);
+-
+-				if(innerStatement.dst)
++				statement.dst = MakeSymbolRef(MakeSymbol(candidate->symbol->m_type, candidate->symbol->m_valueLow));
++				candidate->lastUse = std::max(candidate->lastUse, temp->lastUse);
++				temp->lastUse = 0;
++				for(auto alias : temp->aliases)
+ 				{
+-					auto symbol(innerStatement.dst->GetSymbol());
+-					if(symbol->Equals(tempSymbol))
+-					{
+-						innerStatement.dst = MakeSymbolRef(candidatePtr);
+-					}
+-				}
+-				if(innerStatement.src1)
+-				{
+-					auto symbol(innerStatement.src1->GetSymbol());
+-					if(symbol->Equals(tempSymbol))
+-					{
+-						innerStatement.src1 = MakeSymbolRef(candidatePtr);
+-					}
+-				}
+-				if(innerStatement.src2)
+-				{
+-					auto symbol(innerStatement.src2->GetSymbol());
+-					if(symbol->Equals(tempSymbol))
+-					{
+-						innerStatement.src2 = MakeSymbolRef(candidatePtr);
+-					}
+-				}
+-				if(innerStatement.src3)
+-				{
+-					auto symbol(innerStatement.src3->GetSymbol());
+-					if(symbol->Equals(tempSymbol))
+-					{
+-						innerStatement.src3 = MakeSymbolRef(candidatePtr);
+-					}
++					alias->name = candidate;
++					candidate->aliases.push_back(alias);
+ 				}
++				temp->aliases.clear();
+ 			}
+ 		}
++		statementIndex++;
+ 	}
+ }
+ 
+diff --git a/src/Jitter_RegAlloc.cpp b/src/Jitter_RegAlloc.cpp
+index b416ed6..204e726 100644
+--- a/src/Jitter_RegAlloc.cpp
++++ b/src/Jitter_RegAlloc.cpp
+@@ -1,3 +1,4 @@
++#include <vector>
+ #include "Jitter.h"
+ #include <iostream>
+ #include <set>
+@@ -349,6 +350,14 @@ void CJitter::ComputeLivenessForRange(const BASIC_BLOCK& basicBlock, const Alloc
+ 
+ void CJitter::MarkAliasedSymbols(const BASIC_BLOCK& basicBlock, const AllocationRange& allocRange, SymbolRegAllocInfo& symbolRegAllocs) const
+ {
++	//Only relatives can alias one another
++	std::vector<std::pair<CSymbol*, SYMBOL_REGALLOCINFO*>> relatives;
++	for(auto& symbolRegAlloc : symbolRegAllocs)
++	{
++		if(!symbolRegAlloc.first->IsRelative()) continue;
++		relatives.push_back(std::make_pair(symbolRegAlloc.first.get(), &symbolRegAlloc.second));
++	}
++
+ 	for(const auto& statementInfo : ConstIndexedStatementList(basicBlock.statements))
+ 	{
+ 		auto& statement(statementInfo.statement);
+@@ -361,19 +370,19 @@ void CJitter::MarkAliasedSymbols(const BASIC_BLOCK& basicBlock, const Allocation
+ 			auto& symbolRegAlloc = symbolRegAllocs[statement.src1->GetSymbol()];
+ 			symbolRegAlloc.aliased = true;
+ 		}
+-		for(auto& symbolRegAlloc : symbolRegAllocs)
+-		{
+-			if(symbolRegAlloc.second.aliased) continue;
+-			auto testedSymbol = symbolRegAlloc.first;
+-			statement.VisitOperands(
+-			    [&](const SymbolRefPtr& symbolRef, bool) {
+-				    auto symbol = symbolRef->GetSymbol();
+-				    if(symbol->Equals(testedSymbol.get())) return;
+-				    if(symbol->Aliases(testedSymbol.get()))
++		statement.VisitOperands(
++		    [&](const SymbolRefPtr& symbolRef, bool) {
++			    auto symbol = symbolRef->GetRawSymbol();
++			    if(!symbol->IsRelative()) return;
++			    for(auto& [testedSymbol, regAllocInfo] : relatives)
++			    {
++				    if(regAllocInfo->aliased) continue;
++				    if(symbol->Equals(testedSymbol)) continue;
++				    if(symbol->Aliases(testedSymbol))
+ 				    {
+-					    symbolRegAlloc.second.aliased = true;
++					    regAllocInfo->aliased = true;
+ 				    }
+-			    });
+-		}
++			    }
++		    });
+ 	}
+ }
+diff --git a/src/MemoryFunction.cpp b/src/MemoryFunction.cpp
+index 73a3dab..b1b6e3d 100644
+--- a/src/MemoryFunction.cpp
++++ b/src/MemoryFunction.cpp
+@@ -31,6 +31,8 @@
+ #elif defined(__EMSCRIPTEN__)
+ 	#include <emscripten.h>
+ 	#define MEMFUNC_USE_WASM
++#elif defined(__vita__)
++	#define MEMFUNC_USE_VITA
+ #else
+ 	#define MEMFUNC_USE_MMAP
+ #endif
+@@ -43,6 +45,8 @@
+ #elif defined(MEMFUNC_USE_MMAP)
+ #include <sys/mman.h>
+ #include <pthread.h>
++#elif defined(MEMFUNC_USE_VITA)
++#include "VitaCodeArena.h"
+ #elif defined(MEMFUNC_USE_WASM)
+ EM_JS_DEPS(WasmMemoryFunction, "$addFunction,$removeFunction");
+ EM_JS(int, WasmCreateFunction, (emscripten::EM_VAL moduleHandle),
+@@ -128,6 +132,10 @@ CMemoryFunction::CMemoryFunction(const void* code, size_t size)
+ #ifdef MEMFUNC_MMAP_REQUIRES_JIT_WRITE_PROTECT
+ 	pthread_jit_write_protect_np(true);
+ #endif
++#elif defined(MEMFUNC_USE_VITA)
++	m_size = size;
++	m_code = VitaCodeArena::Alloc(size);
++	VitaCodeArena::Write(m_code, code, size);
+ #elif defined(MEMFUNC_USE_WASM)
+ 	m_wasmModule = emscripten::val::take_ownership(WasmCreateModule(reinterpret_cast<uintptr_t>(code), size));
+ 	m_size = size;
+@@ -152,7 +160,7 @@ void CMemoryFunction::ClearCache()
+ 	#if defined(__arm__) || defined(__aarch64__)
+ 		__clear_cache(m_code, reinterpret_cast<uint8*>(m_code) + m_size);
+ 	#endif
+-#endif
++#endif // MEMFUNC_USE_VITA: done by VitaCodeArena::Write
+ }
+ 
+ void CMemoryFunction::Reset()
+@@ -165,6 +173,8 @@ void CMemoryFunction::Reset()
+ 		vm_deallocate(mach_task_self(), reinterpret_cast<vm_address_t>(m_code), m_size);
+ #elif defined(MEMFUNC_USE_MMAP)
+ 		munmap(m_code, m_size);
++#elif defined(MEMFUNC_USE_VITA)
++		VitaCodeArena::Free(m_code);
+ #elif defined(MEMFUNC_USE_WASM)
+ 		WasmDeleteFunction(reinterpret_cast<int>(m_code));
+ #endif
+@@ -216,6 +226,21 @@ void CMemoryFunction::BeginModify()
+ 	assert(result == 0);
+ #elif defined(MEMFUNC_USE_MMAP) && defined(MEMFUNC_MMAP_REQUIRES_JIT_WRITE_PROTECT)
+ 	pthread_jit_write_protect_np(false);
++#elif defined(MEMFUNC_USE_VITA)
++	assert(false); // Patch
++#endif
++}
++
++void CMemoryFunction::Patch(size_t offset, const void* data, size_t size)
++{
++	assert(offset + size <= m_size);
++	auto code = reinterpret_cast<uint8*>(m_code) + offset;
++#if defined(MEMFUNC_USE_VITA)
++	VitaCodeArena::Write(code, data, size);
++#else
++	BeginModify();
++	memcpy(code, data, size);
++	EndModify();
+ #endif
+ }
+ 
+diff --git b/src/VitaCodeArena.cpp b/src/VitaCodeArena.cpp
+new file mode 100644
+index 0000000..b493f8c
+--- /dev/null
++++ b/src/VitaCodeArena.cpp
+@@ -0,0 +1,151 @@
++#if defined(__vita__)
++#include "VitaCodeArena.h"
++#include <psp2/kernel/sysmem.h>
++#include <psp2/kernel/clib.h>
++#include <psp2/kernel/processmgr.h>
++#include <psp2/kernel/threadmgr.h>
++#include <cstdint>
++#include <map>
++#include <mutex>
++
++namespace
++{
++	const size_t DEFAULT_SIZE = 8 * 1024 * 1024;
++	std::mutex g_mutex;
++	SceUID g_block = -1;
++	uint8_t* g_base = nullptr;
++	size_t g_used = 0;
++	std::map<uint8_t*, size_t> g_free;
++	std::map<uint8_t*, size_t> g_live;
++
++	// The right to write code belongs to one thread: the first that calls
++	// sceKernelOpenVMDomain, for as long as it doesn't close it. The call does
++	// nothing for the others and they fault at their first write. So one thread
++	// writes for everyone.
++	std::mutex g_writeMutex;
++	SceUID g_asked = -1, g_written = -1;
++	struct
++	{
++		void* to;
++		const void* from;
++		size_t bytes;
++	} g_write;
++
++	int Writer(SceSize, void*)
++	{
++		while(sceKernelWaitSema(g_asked, 1, nullptr) >= 0)
++		{
++			sceKernelOpenVMDomain();
++			if(g_write.bytes == 4 && !(reinterpret_cast<uintptr_t>(g_write.to) & 3)) // an address in code that may be running
++				*static_cast<volatile uint32_t*>(g_write.to) = *static_cast<const uint32_t*>(g_write.from);
++			else
++				sceClibMemcpy(g_write.to, g_write.from, g_write.bytes);
++			auto lo = reinterpret_cast<uintptr_t>(g_write.to) & ~static_cast<uintptr_t>(31);
++			auto hi = (reinterpret_cast<uintptr_t>(g_write.to) + g_write.bytes + 31) & ~static_cast<uintptr_t>(31);
++			sceKernelSyncVMDomain(g_block, reinterpret_cast<void*>(lo), hi - lo);
++			sceKernelSignalSema(g_written, 1);
++		}
++		return 0;
++	}
++
++	bool StartWriter()
++	{
++		g_asked = sceKernelCreateSema("code asked", 0, 0, 1, nullptr);
++		g_written = sceKernelCreateSema("code written", 0, 0, 1, nullptr);
++		// ahead of the threads that wait for it, on the core where most code is made
++		SceUID thread = sceKernelCreateThread("code", Writer, 0x50, 0x4000, 0, SCE_KERNEL_CPU_MASK_USER_0, nullptr);
++		int r = g_asked < 0 ? g_asked : g_written < 0 ? g_written : thread < 0 ? thread : sceKernelStartThread(thread, 0, nullptr);
++		if(r < 0) sceClibPrintf("[JIT] no thread to write code: %08X\n", r);
++		return r >= 0;
++	}
++
++	bool InitLocked(size_t bytes)
++	{
++		if(g_base) return true;
++		bytes = (bytes + 0xFFFFF) & ~static_cast<size_t>(0xFFFFF);
++		g_block = sceKernelAllocMemBlockForVM("sm2_jit", bytes);
++		if(g_block < 0)
++		{
++			sceClibPrintf("[JIT] sceKernelAllocMemBlockForVM(%u) failed: %08X\n", bytes, g_block);
++			return false;
++		}
++		void* base = nullptr;
++		if(sceKernelGetMemBlockBase(g_block, &base) < 0) return false;
++		g_base = static_cast<uint8_t*>(base);
++		g_free[g_base] = bytes;
++		return StartWriter();
++	}
++}
++
++bool VitaCodeArena::Init(size_t bytes)
++{
++	std::lock_guard<std::mutex> lock(g_mutex);
++	return InitLocked(bytes);
++}
++
++void* VitaCodeArena::Alloc(size_t bytes)
++{
++	std::lock_guard<std::mutex> lock(g_mutex);
++	bytes = (bytes + 15) & ~static_cast<size_t>(15);
++	if(InitLocked(DEFAULT_SIZE))
++	{
++		for(auto it = g_free.begin(); it != g_free.end(); ++it)
++		{
++			if(it->second < bytes) continue;
++			auto ptr = it->first;
++			auto left = it->second - bytes;
++			g_free.erase(it);
++			if(left) g_free[ptr + bytes] = left;
++			g_live[ptr] = bytes;
++			g_used += bytes;
++			return ptr;
++		}
++	}
++	// nothing can run without code memory: stop here, with a message, not at
++	// a random address later
++	sceClibPrintf("[JIT] out of code memory (%u used, %u asked)\n", g_used, bytes);
++	sceKernelExitProcess(1);
++	return nullptr;
++}
++
++void VitaCodeArena::Free(void* ptr)
++{
++	std::lock_guard<std::mutex> lock(g_mutex);
++	auto live = g_live.find(static_cast<uint8_t*>(ptr));
++	if(live == g_live.end()) return;
++	auto base = live->first;
++	auto size = live->second;
++	g_used -= size;
++	g_live.erase(live);
++	auto next = g_free.lower_bound(base);
++	if(next != g_free.end() && base + size == next->first)
++	{
++		size += next->second;
++		next = g_free.erase(next);
++	}
++	if(next != g_free.begin())
++	{
++		auto prev = std::prev(next);
++		if(prev->first + prev->second == base)
++		{
++			prev->second += size;
++			return;
++		}
++	}
++	g_free[base] = size;
++}
++
++void VitaCodeArena::Write(void* to, const void* from, size_t bytes)
++{
++	if(!bytes) return;
++	std::lock_guard<std::mutex> lock(g_writeMutex);
++	g_write = {to, from, bytes};
++	sceKernelSignalSema(g_asked, 1);
++	sceKernelWaitSema(g_written, 1, nullptr);
++}
++
++size_t VitaCodeArena::GetUsed()
++{
++	return g_used;
++}
++#endif

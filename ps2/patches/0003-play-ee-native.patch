@@ -1,0 +1,403 @@
+diff --git a/Source/ee/EeExecutor.cpp b/Source/ee/EeExecutor.cpp
+index c8c72f9..d4f8b82 100644
+--- a/Source/ee/EeExecutor.cpp
++++ b/Source/ee/EeExecutor.cpp
+@@ -3,7 +3,14 @@
+ #include "AlignedAlloc.h"
+ #include "EeBasicBlock.h"
+ #include "MA_EE.h"
++#include "MemoryUtils.h"
++#include "VUShared.h"
+ #include "xxhash.h"
++#include <cstdio>
++#include <cstdlib>
++#include <cstring>
++#include <cstddef>
++#include <dlfcn.h>
+ 
+ #if defined(__unix__) || defined(__ANDROID__) || defined(__APPLE__)
+ #include <sys/mman.h>
+@@ -38,11 +45,272 @@
+ 
+ static CEeExecutor* g_eeExecutor = nullptr;
+ 
++// native code runs on MIPSSTATE directly (layout checked by ee_rt.h users too)
++static_assert(offsetof(MIPSSTATE, nGPR) == 16, "MIPSSTATE layout");
++static_assert(offsetof(MIPSSTATE, nCOP1) == 704, "MIPSSTATE layout");
++static_assert(offsetof(MIPSSTATE, nCOP2) == 848, "MIPSSTATE layout");
++static_assert(offsetof(MIPSSTATE, nCOP2VI) == 1460, "MIPSSTATE layout");
++
++// slow-path memory for native code: Play!'s own proxies (address translation,
++// hardware registers), the same calls its JIT makes
++static CMIPS* g_nativeCtx = nullptr;
++static uint32 NativeR8(void*, uint32 a) { return MemoryUtils_GetByteProxy(g_nativeCtx, a); }
++static uint32 NativeR16(void*, uint32 a) { return MemoryUtils_GetHalfProxy(g_nativeCtx, a); }
++static uint32 NativeR32(void*, uint32 a) { return MemoryUtils_GetWordProxy(g_nativeCtx, a); }
++static uint64 NativeR64(void*, uint32 a) { return MemoryUtils_GetDoubleProxy(g_nativeCtx, a); }
++static void NativeR128(void*, uint32 a, void* out)
++{
++	uint128 v = MemoryUtils_GetQuadProxy(g_nativeCtx, a);
++	memcpy(out, &v, 16);
++}
++static void NativeW8(void*, uint32 a, uint32 v) { MemoryUtils_SetByteProxy(g_nativeCtx, v, a); }
++static void NativeW16(void*, uint32 a, uint32 v) { MemoryUtils_SetHalfProxy(g_nativeCtx, v, a); }
++static void NativeW32(void*, uint32 a, uint32 v) { MemoryUtils_SetWordProxy(g_nativeCtx, v, a); }
++static void NativeW64(void*, uint32 a, uint64 v) { MemoryUtils_SetDoubleProxy(g_nativeCtx, v, a); }
++static void NativeW128(void*, uint32 a, const void* in)
++{
++	uint128 v;
++	memcpy(&v, in, 16);
++	MemoryUtils_SetQuadProxy(g_nativeCtx, v, a);
++}
++
+ CEeExecutor::CEeExecutor(CMIPS& context, uint8* ram)
+     : CGenericMipsExecutor(context, 0x20000000, BLOCK_CATEGORY_PS2_EE)
+     , m_ram(ram)
+ {
+ 	m_pageSize = framework_getpagesize();
++	if(const char* lib = getenv("SM2_EE_NATIVE"))
++	{
++		NativeLoad(lib);
++	}
++}
++
++void CEeExecutor::NativeLoad(const char* path)
++{
++	void* lib = dlopen(path, RTLD_NOW | RTLD_LOCAL);
++	if(!lib)
++	{
++		fprintf(stderr, "[EENATIVE] cannot load %s: %s\n", path, dlerror());
++		return;
++	}
++	auto get = reinterpret_cast<ee_native_get_fn>(dlsym(lib, "ee_native_get"));
++	auto api = get ? get() : nullptr;
++	if(!api || api->version != EE_NATIVE_VERSION || api->state_size > sizeof(MIPSSTATE))
++	{
++		fprintf(stderr, "[EENATIVE] %s: not a native EE library of this version\n", path);
++		return;
++	}
++	m_native = api;
++	m_nativeState = NATIVE_PENDING;
++	fprintf(stderr, "[EENATIVE] %s: %u functions, %u entries, .text %08X-%08X\n", path,
++	        api->nfuncs, api->nentries, api->text_lo, api->text_hi);
++}
++
++bool CEeExecutor::NativeEnable()
++{
++	uint32 lo = m_native->text_lo, hi = m_native->text_hi;
++	if(lo >= hi || hi > PS2::EE_RAM_SIZE || ((lo | hi) & 3))
++	{
++		return false;
++	}
++	auto words = reinterpret_cast<const uint32*>(m_ram + lo);
++	uint32 count = (hi - lo) / 4;
++	if(ee_text_hash(words, count) != m_native->text_hash)
++	{
++		fprintf(stderr, "[EENATIVE] the code in RAM is not the one translated (other game or version): native code off\n");
++		return false;
++	}
++	// same fast path as the JIT: Play!'s page lookup (RAM, its mirrors, scratchpad)
++	for(uint32 page = 0; page < (1U << 20); page++)
++	{
++		auto host = reinterpret_cast<uintptr_t>(m_context.m_pageLookup[page]);
++		m_native->tab[page] = host ? host - (static_cast<uintptr_t>(page) << 12) : 0;
++	}
++	static const ee_host host = {NativeR8, NativeR16, NativeR32, NativeR64, NativeR128,
++	                             NativeW8, NativeW16, NativeW32, NativeW64, NativeW128};
++	g_nativeCtx = &m_context;
++	m_native->set_host(&host);
++	m_nativeText.assign(words, words + count);
++	uint32 pages = (hi - (lo & ~0xFFFU) + 0xFFF) >> 12;
++	m_nativeDirty.assign(pages, 0);
++	m_nativeFaults.assign(pages, 0);
++	m_nativeAnyDirty = 0;
++	m_nativeFallback.clear();
++	m_nativeSkipPc = MIPS_INVALID_PC;
++	// drop JIT blocks over .text: none may stay linked to a native entry
++	CGenericMipsExecutor::ClearActiveBlocksInRange(lo, hi, false);
++	m_nativeState = NATIVE_ON;
++	NativeCheckText(); // write-protects .text: a change of the game's code turns native code off
++	fprintf(stderr, "[EENATIVE] on at PC %08X\n", m_context.m_State.nPC);
++	return true;
++}
++
++void CEeExecutor::NativeCheckText()
++{
++	m_nativeAnyDirty = 0;
++	uint32 lo = m_native->text_lo, hi = m_native->text_hi;
++	uint32 base = lo & ~0xFFFU;
++	auto ram = reinterpret_cast<const uint32*>(m_ram);
++	for(uint32 page = 0; page < m_nativeDirty.size(); page++)
++	{
++		if(!m_nativeDirty[page]) continue;
++		m_nativeDirty[page] = 0;
++		uint32 a0 = std::max(lo, base + page * 0x1000);
++		uint32 a1 = std::min(hi, base + (page + 1) * 0x1000);
++		for(uint32 a = a0; a < a1; a += 4)
++		{
++			if(ram[a / 4] != m_nativeText[(a - lo) / 4])
++			{
++				fprintf(stderr, "[EENATIVE] the game changed its code at %08X (%08X -> %08X): native code off\n",
++				        a, m_nativeText[(a - lo) / 4], ram[a / 4]);
++				NativeReport("off");
++				m_nativeState = NATIVE_OFF;
++				m_nativeFallback.clear();
++				return;
++			}
++		}
++	}
++	// watch .text again: host pages fully inside it, unless written too often
++	// (data next to code would fault on every write)
++	uint32 hostPage = static_cast<uint32>(m_pageSize);
++	for(uint32 a = (lo + hostPage - 1) & ~(hostPage - 1); a + hostPage <= hi; a += hostPage)
++	{
++		bool noisy = false;
++		for(uint32 b = a; b < a + hostPage; b += 0x1000)
++		{
++			noisy |= m_nativeFaults[(b - base) >> 12] >= 64;
++		}
++		if(!noisy)
++		{
++			SetMemoryProtected(m_ram + a, hostPage, true);
++		}
++	}
++}
++
++void CEeExecutor::NativeReport(const char* why)
++{
++	auto st = m_native->stats;
++	fprintf(stderr, "[EENATIVE] %s: native %.1f %% of %llu EE instructions, %llu runs, %llu JIT fallbacks, "
++	                "%llu bails (first %08X), %llu calls left native (first %08X), %llu bad resumes\n",
++	        why, m_totalInsns ? 100.0 * m_nativeInsns / m_totalInsns : 0.0,
++	        static_cast<unsigned long long>(m_totalInsns), static_cast<unsigned long long>(st->runs),
++	        static_cast<unsigned long long>(m_nativeFallbacks), static_cast<unsigned long long>(st->bails),
++	        st->first_bail, static_cast<unsigned long long>(st->left_call), st->first_left,
++	        static_cast<unsigned long long>(st->bad_resume));
++}
++
++uint32 CEeExecutor::NativeBlockEnd(uint32 startAddress)
++{
++	// same partition as CGenericMipsExecutor::PartitionFunction
++	uint32 endAddress = startAddress + MAX_BLOCK_SIZE;
++	for(uint32 address = startAddress; address < endAddress; address += 4)
++	{
++		uint32 opcode = m_context.m_pMemoryMap->GetInstruction(address);
++		auto branchType = m_context.m_pArch->IsInstructionBranch(&m_context, address, opcode);
++		if(branchType == MIPS_BRANCH_NORMAL)
++		{
++			endAddress = address + 4;
++			uint32 endOpcode = m_context.m_pMemoryMap->GetInstruction(endAddress);
++			if(m_context.m_pArch->IsInstructionBranch(&m_context, endAddress, endOpcode) == MIPS_BRANCH_NORMAL)
++			{
++				endAddress = address;
++			}
++			break;
++		}
++		else if(branchType == MIPS_BRANCH_NODELAY)
++		{
++			endAddress = address;
++			break;
++		}
++	}
++	return endAddress;
++}
++
++void CEeExecutor::NativeRunFallback(uint32 address)
++{
++	BasicBlockPtr block;
++	auto it = m_nativeFallback.find(address);
++	if(it != std::end(m_nativeFallback))
++	{
++		block = it->second;
++	}
++	else
++	{
++		block = BlockFactory(m_context, address, NativeBlockEnd(address));
++		m_nativeFallback.emplace(address, block);
++	}
++	m_nativeFallbacks++;
++	// the local reference keeps the block alive if a write fault drops it from the map
++	block->Execute();
++}
++
++int CEeExecutor::Execute(int cycles)
++{
++	auto& state = m_context.m_State;
++	if(m_nativeState == NATIVE_PENDING && state.nPC >= m_native->text_lo && state.nPC < m_native->text_hi)
++	{
++		if(!NativeEnable())
++		{
++			m_nativeState = NATIVE_OFF;
++		}
++	}
++	if(m_nativeState != NATIVE_ON)
++	{
++		return CGenericMipsExecutor::Execute(cycles);
++	}
++	if((++m_nativeExecutes & 0x7FFF) == 0)
++	{
++		NativeReport("running");
++	}
++	state.cycleQuota = cycles;
++	while(state.nHasException == 0)
++	{
++		if(m_nativeAnyDirty)
++		{
++			NativeCheckText();
++			if(m_nativeState != NATIVE_ON)
++			{
++				// finish the slice in the JIT
++				m_totalInsns += cycles - state.cycleQuota;
++				return CGenericMipsExecutor::Execute(state.cycleQuota);
++			}
++		}
++		uint32 address = state.nPC & m_addressMask;
++		if(address == m_nativeSkipPc)
++		{
++			m_nativeSkipPc = MIPS_INVALID_PC;
++			NativeRunFallback(address);
++			continue;
++		}
++		if(m_native->has(address))
++		{
++			// VU0 MAC flags: native code keeps only nCOP2MF; make the JIT's
++			// pipeline and the mirror agree before and after
++			VUShared::CheckFlagPipelineImmediate(VUShared::g_pipeInfoMac, &m_context, VUShared::LATENCY_MAC);
++			int32 quota = state.cycleQuota;
++			int result = m_native->run(&state, address);
++			m_nativeInsns += quota - state.cycleQuota;
++			for(auto& value : state.pipeMac.values)
++			{
++				value = state.nCOP2MF;
++			}
++			if(state.cycleQuota <= 0)
++			{
++				state.nHasException |= MIPS_EXCEPTION_STATUS_QUOTADONE;
++			}
++			else if(result == EE_RUN_BAIL || (state.nPC == address && state.nHasException == 0))
++			{
++				// refused, or left at once (instruction the JIT must run): JIT block once
++				m_nativeSkipPc = state.nPC;
++			}
++			continue;
++		}
++		auto block = m_blockLookup.FindBlockAt(address);
++		block->Execute();
++	}
++	m_totalInsns += cycles - state.cycleQuota;
++	state.nHasException &= ~MIPS_EXCEPTION_STATUS_QUOTADONE;
++	return state.cycleQuota;
+ }
+ 
+ void CEeExecutor::SetBlockFpRoundingModes(BlockFpRoundingModeMap blockFpRoundingModes)
+@@ -130,6 +398,12 @@ void CEeExecutor::AttachExceptionHandlerToThread()
+ void CEeExecutor::Reset()
+ {
+ 	SetMemoryProtected(m_ram, PS2::EE_RAM_SIZE, false);
++	m_nativeFallback.clear();
++	m_nativeSkipPc = MIPS_INVALID_PC;
++	if(m_native)
++	{
++		m_nativeState = NATIVE_PENDING;
++	}
+ 	m_cachedBlocks.clear();
+ 	m_blockFpRoundingModes.clear();
+ 	m_idleLoopBlocks.clear();
+@@ -138,6 +412,33 @@ void CEeExecutor::Reset()
+ 
+ void CEeExecutor::ClearActiveBlocksInRange(uint32 start, uint32 end, bool executing)
+ {
++	if(m_nativeState == NATIVE_ON)
++	{
++		// a write to .text (fault on a protected page) or a reload: compare
++		// the code before running native code again (NativeCheckText)
++		uint32 lo = m_native->text_lo, hi = m_native->text_hi;
++		if(start < hi && end > lo)
++		{
++			uint32 base = lo & ~0xFFFU;
++			for(uint32 a = std::max(start, lo) & ~0xFFFU; a < std::min(end, hi); a += 0x1000)
++			{
++				uint32 page = (a - base) >> 12;
++				m_nativeDirty[page] = 1;
++				if(executing && m_nativeFaults[page] < 0xFFFF)
++				{
++					m_nativeFaults[page]++;
++				}
++			}
++			m_nativeAnyDirty = 1;
++		}
++		for(auto it = std::begin(m_nativeFallback); it != std::end(m_nativeFallback);)
++		{
++			if(it->second->GetBeginAddress() <= end && it->second->GetEndAddress() >= start)
++				it = m_nativeFallback.erase(it);
++			else
++				++it;
++		}
++	}
+ 	uint32 rangeSize = end - start;
+ 	SetMemoryProtected(m_ram + start, rangeSize, false);
+ 	CGenericMipsExecutor::ClearActiveBlocksInRange(start, end, executing);
+diff --git a/Source/ee/EeExecutor.h b/Source/ee/EeExecutor.h
+index 0e8ab92..c836c0f 100644
+--- a/Source/ee/EeExecutor.h
++++ b/Source/ee/EeExecutor.h
+@@ -11,9 +11,13 @@
+ #include <signal.h>
+ #endif
+ 
++#include <atomic>
+ #include <optional>
++#include <unordered_map>
++#include <vector>
+ 
+ #include "../GenericMipsExecutor.h"
++#include "ee_native.h"
+ 
+ class CEeExecutor : public CGenericMipsExecutor<BlockLookupTwoWay>
+ {
+@@ -36,6 +40,7 @@ public:
+ 	void AttachExceptionHandlerToThread();
+ 
+ 	void Reset() override;
++	int Execute(int) override;
+ 	void ClearActiveBlocksInRange(uint32, uint32, bool) override;
+ 
+ 	BasicBlockPtr BlockFactory(CMIPS&, uint32, uint32) override;
+@@ -54,6 +59,37 @@ private:
+ 	bool HandleAccessFault(intptr_t);
+ 	void SetMemoryProtected(void*, size_t, bool);
+ 
++	// Statically recompiled EE code (ps2/eerecomp), SM2_EE_NATIVE=<library>:
++	// the dispatch loop runs the native function when the next PC is one of
++	// its entries, Play!'s JIT runs everything else. Blocks are never created
++	// at native entries (so no JIT block links into them); when native code
++	// refuses an entry, a private JIT block (not in the lookup) runs it.
++	enum NATIVE_STATE
++	{
++		NATIVE_OFF,
++		NATIVE_PENDING, // library loaded, waiting for the game's .text in RAM
++		NATIVE_ON,
++	};
++	void NativeLoad(const char*);
++	bool NativeEnable();
++	void NativeCheckText();
++	void NativeRunFallback(uint32);
++	uint32 NativeBlockEnd(uint32);
++	void NativeReport(const char*);
++
++	const ee_native_api* m_native = nullptr;
++	NATIVE_STATE m_nativeState = NATIVE_OFF;
++	std::unordered_map<uint32, BasicBlockPtr> m_nativeFallback;
++	std::vector<uint32> m_nativeText;     // .text words when native code was enabled
++	std::vector<uint8> m_nativeDirty;     // per 4 KB .text page: written since checked
++	std::vector<uint16> m_nativeFaults;   // per 4 KB .text page: write faults seen
++	std::atomic<uint32> m_nativeAnyDirty{0};
++	uint32 m_nativeSkipPc = MIPS_INVALID_PC; // run the JIT once here (native refused)
++	uint64 m_nativeInsns = 0;             // EE instructions (quota) run natively
++	uint64 m_nativeFallbacks = 0;
++	uint64 m_nativeExecutes = 0;
++	uint64 m_totalInsns = 0;
++
+ #if defined(_WIN32)
+ 	static LONG CALLBACK HandleException(_EXCEPTION_POINTERS*);
+ 	LONG HandleExceptionInternal(_EXCEPTION_POINTERS*);

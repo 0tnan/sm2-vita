@@ -1,0 +1,4 @@
+wait:1000
+poke:65C0B4=3B03126F
+fly:3000 -0.7 0
+shot

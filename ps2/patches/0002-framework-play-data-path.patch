@@ -1,0 +1,16 @@
+diff --git a/src/PathUtils.cpp b/src/PathUtils.cpp
+index f7a9f8b..46dc5b0 100644
+--- a/src/PathUtils.cpp
++++ b/src/PathUtils.cpp
+@@ -75,6 +75,11 @@ fs::path PathUtils::GetAppResourcesPath()
+ 
+ fs::path PathUtils::GetPersonalDataPath()
+ {
++	//sm2-vita: keep the probe's data out of ~/Documents
++	if(const char* dataPath = getenv("PLAY_DATA_PATH"))
++	{
++		return fs::path(dataPath);
++	}
+ 	return GetRoamingDataPath();
+ }
+ 

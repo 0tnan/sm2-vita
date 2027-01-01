@@ -1,0 +1,11 @@
+wait:9000
+shot
+save:legal.zip
+wait:8400
+shot
+save:video.zip
+wait:6000
+shot
+wait:10000
+shot
+save:video2.zip

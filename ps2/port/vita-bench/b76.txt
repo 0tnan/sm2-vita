@@ -1,0 +1,9 @@
+== b76 
+./banc.sh:46: parse error near `)'
+nanto-a       498 im 5B87DA39 total  49.23 | emu  43.7 vif1  39.8 vif2  33.5 gs  31.5 spu  3.2 iop  5.7 core1  40.4 gpu 23.9 | 1% 13.2  errors 0
+== b76 
+livraison-a   498 im 5D564184 total  45.25 | emu  42.6 vif1  33.7 vif2  26.7 gs  28.0 spu  2.3 iop  5.3 core1  35.6 gpu 30.0 | 1% 13.9  errors 0
+livraison-a   498 im 5D5641A4 total  44.91 | emu  42.3 vif1  33.6 vif2  26.7 gs  28.0 spu  2.3 iop  5.3 core1  35.6 gpu 30.1 | 1% 16.7  errors 0
+toit-b        497 im 5C945DEE total  48.38 | emu  43.3 vif1  38.1 vif2  31.2 gs  32.0 spu  3.0 iop  5.7 core1  40.8 gpu 37.7 | 1% 16.9  errors 0
+toit-d        500 im 599602A8 total  41.74 | emu  40.4 vif1  32.0 vif2  26.4 gs  22.1 spu  3.4 iop  5.2 core1  30.6 gpu 32.3 | 1% 20.4  errors 0
+== b76z reprises=0

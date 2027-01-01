@@ -1,0 +1,2 @@
+   text	   data	    bss	    dec	    hex	filename
+42264110	  80792	4527056	46871958	2cb3596	sm2vita.elf

@@ -1,0 +1,42 @@
+diff --git a/src/kernel/nv2a_pb_scan.c b/src/kernel/nv2a_pb_scan.c
+index 5fab4c3..7ebd59c 100644
+--- a/src/kernel/nv2a_pb_scan.c
++++ b/src/kernel/nv2a_pb_scan.c
+@@ -483,7 +483,14 @@ static uint32_t pb_walk_segment(uint32_t va, uint32_t end_va, int in_call,
+ {
+     const uint8_t *mem = (const uint8_t *)xbox_GetMemoryOffset();
+     uint32_t words = 0;
+-
++    /* Only the 64 MB contiguous window is mapped. A JUMP or CALL target past
++     * RAM means the walk read data as a command; following it faulted the
++     * host (Spider-Man 2 after its intro movies: CALL/JUMP to 0x0F108010).
++     * Treat it as the DMA walk does -- a bad target that ends the segment. */
++    const uint32_t ram_end = 0x80000000u + PB_RAM_BYTES;
++
++    if (end_va > ram_end)
++        end_va = ram_end;
+     while (va < end_va && words < 0x100000u) {
+         uint32_t w = *(const uint32_t *)(mem + va);
+         va += 4;
+@@ -495,8 +502,12 @@ static uint32_t pb_walk_segment(uint32_t va, uint32_t end_va, int in_call,
+             (*jumps)++;
+             if (!in_call)
+                 break;                        /* the ring: a jump ends it */
++            if (pb_bad_target(w, va - 4, target & 0x0FFFFFFFu, 0))
++                break;
+             va = 0x80000000u | (target & 0x0FFFFFFFu);
+             end_va = va + 0x400000u;
++            if (end_va > ram_end)
++                end_va = ram_end;
+             continue;
+         }
+         if ((w & 0xFFFF0003u) == 0x00020000u) {  /* RETURN */
+@@ -507,6 +518,8 @@ static uint32_t pb_walk_segment(uint32_t va, uint32_t end_va, int in_call,
+         if ((w & 3u) == 2u) {                    /* CALL */
+             if (!in_call) {
+                 uint32_t sub = 0x80000000u | ((w & 0xFFFFFFFCu) & 0x0FFFFFFFu);
++                if (pb_bad_target(w, va - 4, (w & 0xFFFFFFFCu) & 0x0FFFFFFFu, 0))
++                    break;
+                 s_tot_calls++;
+                 s_in_call = 1;
+                 words += pb_walk_segment(sub, sub + 0x400000u, 1, jumps, unknown);

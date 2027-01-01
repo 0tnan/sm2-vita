@@ -1,0 +1,22 @@
+wait:400
+lup:400
+lup+cross:160
+poke ee_profile_want
+lup+r2:500
+lright:200
+square:120
+wait:120
+square:120
+poke ee_profile_want
+triangle:160
+lup+r2:400
+lup+cross:200
+circle:160
+poke ee_profile_want
+lup+lleft:600
+poke ee_profile_want
+lup+r2:800
+poke ee_profile_want
+lup:800
+poke ee_profile_want
+wait:2000000

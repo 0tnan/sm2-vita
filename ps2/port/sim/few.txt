@@ -1,0 +1,10 @@
+wait:60
+shot
+wait:60
+shot
+wait:100
+shot
+wait:200
+shot
+wait:400
+shot

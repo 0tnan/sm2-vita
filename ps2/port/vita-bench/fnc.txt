@@ -1,0 +1,6 @@
+== fnc 
+livraison-b   478 im 5AFC96DE total  45.08 | emu  41.0 vif1  39.1 vif2  35.1 gs  33.0 spu  0.0 iop  8.2 core1  41.2 gpu 24.1 | 1% 20.4  errors 0
+== fnc 
+nanto-b       494 im 5C7F9940 total  43.87 | emu  39.8 vif1  38.2 vif2  31.2 gs  30.8 spu  0.0 iop  8.9 core1  39.7 gpu 22.7 | 1% 18.5  errors 0
+toit-b        496 im 59F7BE89 total  38.47 | emu  36.2 vif1  32.1 vif2  28.5 gs  25.4 spu  0.0 iop  8.3 core1  33.8 gpu 29.5 | 1% 17.2  errors 0
+nanto-f       487 im 5B18B8DB total  43.71 | emu  39.4 vif1  38.1 vif2  32.4 gs  30.4 spu  0.0 iop  8.7 core1  39.1 gpu 26.0 | 1% 17.5  errors 0

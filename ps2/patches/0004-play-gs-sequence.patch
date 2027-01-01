@@ -1,0 +1,64 @@
+--- a/Source/PS2VM.cpp
++++ b/Source/PS2VM.cpp
+@@ -64,6 +64,10 @@
+ 	__attribute__((visibility("default"))) SM2_GS_WATCH sm2_gs_watch[SM2_GS_WATCH_MAX];
+ 	__attribute__((visibility("default"))) uint32_t sm2_gs_watch_n;
+ 	__attribute__((visibility("default"))) volatile int32_t sm2_gs_watch_fbp = 400;
++	__attribute__((visibility("default"))) SM2_GS_SEQ sm2_gs_seq[SM2_GS_SEQ_MAX];
++	__attribute__((visibility("default"))) volatile uint32_t sm2_gs_seq_n;
++	__attribute__((visibility("default"))) volatile int32_t sm2_gs_seq_arm;
++	__attribute__((visibility("default"))) volatile uint32_t sm2_gs_seq_fbtex;
+ 	__attribute__((visibility("default"))) volatile int32_t sm2_gs_dump_w, sm2_gs_dump_h;
+ 	__attribute__((visibility("default"))) uint8_t sm2_gs_dump_buf[1024 * 1024 * 4];
+ }
+--- a/Source/gs/GSH_OpenGL/GSH_OpenGL.cpp
++++ b/Source/gs/GSH_OpenGL/GSH_OpenGL.cpp
+@@ -1468,6 +1468,30 @@
+ 	uint64 primRaw = (m_nReg[GS_REG_PRMODECONT] & 1) ? m_nReg[GS_REG_PRIM] : m_nReg[GS_REG_PRMODE];
+ 	uint32 scissorSize = static_cast<uint32>(sx1 - sx0) | (static_cast<uint32>(sy1 - sy0) << 16);
+ 	sm2_gs_rt_draw(static_cast<uint32>(m_nReg[GS_REG_FRAME_1 + ctx]), scissorSize, static_cast<uint64>(area), (primRaw >> 6) & 1);
++	if(sm2_gs_seq_arm && sm2_gs_seq_n < SM2_GS_SEQ_MAX)
++	{
++		uint64 tex0 = m_nReg[GS_REG_TEX0_1 + ctx], zbuf = m_nReg[GS_REG_ZBUF_1 + ctx], alphaReg = m_nReg[GS_REG_ALPHA_1 + ctx];
++		SM2_GS_SEQ e;
++		e.frame = static_cast<uint32>(m_nReg[GS_REG_FRAME_1 + ctx]);
++		e.zbuf = static_cast<uint32>((zbuf & 0x1FF) | (((zbuf >> 24) & 0xF) << 16) | (((zbuf >> 32) & 1) << 20));
++		e.test = static_cast<uint32>(m_nReg[GS_REG_TEST_1 + ctx]);
++		e.tex = (primRaw & 0x10) ? static_cast<uint32>((tex0 & 0x3FFF) | (((tex0 >> 20) & 0x3F) << 16) | (((tex0 >> 26) & 0xF) << 24) | (((tex0 >> 30) & 0xF) << 28)) : 0;
++		e.alpha = (primRaw & 0x40) ? static_cast<uint32>(0x10000 | (alphaReg & 0xFF) | (((alphaReg >> 32) & 0xFF) << 8)) : 0;
++		e.prim = (static_cast<uint32>(vertexCount) << 16) | static_cast<uint32>(primRaw & 0x7FF);
++		e.fbtex = (primRaw & 0x10) ? sm2_gs_seq_fbtex : 0;
++		uint32 n = sm2_gs_seq_n;
++		SM2_GS_SEQ* last = n ? &sm2_gs_seq[n - 1] : nullptr;
++		if(last && last->frame == e.frame && last->zbuf == e.zbuf && last->test == e.test && last->tex == e.tex && last->alpha == e.alpha &&
++		   last->prim == e.prim && last->fbtex == e.fbtex)
++			last->count++, last->pixels += static_cast<uint64>(area);
++		else
++		{
++			e.count = 1;
++			e.pixels = static_cast<uint64>(area);
++			sm2_gs_seq[n] = e;
++			sm2_gs_seq_n = n + 1;
++		}
++	}
+ 	if(static_cast<int32>(m_nReg[GS_REG_FRAME_1 + ctx] & 0x1FF) == sm2_gs_watch_fbp)
+ 	{
+ 		uint64 tex0 = m_nReg[GS_REG_TEX0_1 + ctx];
+--- a/Source/gs/GSH_OpenGL/GSH_OpenGL_Texture.cpp
++++ b/Source/gs/GSH_OpenGL/GSH_OpenGL_Texture.cpp
+@@ -107,6 +107,7 @@
+ {
+ 	TEXTURE_INFO texInfo;
+ 	FramebufferPtr framebuffer;
++	sm2_gs_seq_fbtex = 0;
+ 
+ 	//First pass, look for an exact match
+ 	for(const auto& candidateFramebuffer : m_framebuffers)
+@@ -190,6 +191,7 @@
+ 
+ 	if(framebuffer)
+ 	{
++		sm2_gs_seq_fbtex = framebuffer->m_basePtr / 8192 + 1;
+ 		CommitFramebufferDirtyPages(framebuffer, 0, tex0.GetHeight());
+ 		if(m_multisampleEnabled)
+ 		{

@@ -1,0 +1,4 @@
+wait:400
+shot
+log:80
+shot

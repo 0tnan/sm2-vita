@@ -1,0 +1,16 @@
+wait:1000
+shot
+wait:1000
+shot
+wait:1000
+shot
+wait:1000
+shot
+wait:1000
+shot
+wait:1000
+shot
+wait:1000
+shot
+wait:1000
+shot

@@ -1,0 +1,13 @@
+wait:14000
+shot
+save:v700.zip
+wait:800
+shot
+save:v740.zip
+wait:800
+shot
+save:v780.zip
+wait:600
+shot
+wait:600
+shot

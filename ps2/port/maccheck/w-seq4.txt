@@ -1,0 +1,11 @@
+wait:900
+shot
+lup+cross:900
+wait:300
+shot
+lup+r2:900
+wait:300
+shot
+lleft:900
+wait:200
+shot

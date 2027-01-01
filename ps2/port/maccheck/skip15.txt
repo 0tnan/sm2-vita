@@ -1,0 +1,14 @@
+wait:400
+cross:300
+wait:2500
+shot
+wait:4000
+shot
+wait:4000
+shot
+wait:4000
+shot
+wait:4000
+shot
+wait:4000
+shot

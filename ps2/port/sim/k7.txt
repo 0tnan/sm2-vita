@@ -1,0 +1,14 @@
+wait:1080
+shot
+wait:40
+shot
+wait:40
+shot
+wait:40
+shot
+wait:40
+shot
+wait:40
+shot
+wait:40
+shot

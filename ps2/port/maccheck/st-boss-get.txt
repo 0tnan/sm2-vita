@@ -1,0 +1,7 @@
+get:sv_bool_prepping_new_game
+get:g_mission_status
+get:g_movie_playing
+get:g_movie_fade
+get:story_checkpoint
+get:g_movie_skipped
+city:1

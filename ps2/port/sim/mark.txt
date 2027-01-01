@@ -1,0 +1,12 @@
+wait:400
+shot
+square:200
+wait:300
+shot
+wait:400
+shot
+wait:400
+shot
+wait:400
+shot
+wait:100000

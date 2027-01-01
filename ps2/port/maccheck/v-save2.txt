@@ -1,0 +1,17 @@
+wait:1500
+cross:300
+wait:2500
+cross:300
+wait:4000
+shot
+up:200
+wait:1200
+shot
+cross:300
+wait:6000
+shot
+cross:300
+wait:4000
+shot
+save:apres.zip
+wait:200

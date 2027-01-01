@@ -1,0 +1,5 @@
+wait:600
+lup:3000
+rate:8000
+lup+lright:1500
+rate:8000

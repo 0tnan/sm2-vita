@@ -1,0 +1,73 @@
+diff --git a/src/kernel/nv2a_pb_exec.c b/src/kernel/nv2a_pb_exec.c
+index 57e8f8e..186a3ef 100644
+--- a/src/kernel/nv2a_pb_exec.c
++++ b/src/kernel/nv2a_pb_exec.c
+@@ -3621,6 +3621,11 @@ static void frame_trace_flip(void)
+     }
+ }
+ 
++/* Set by the title's host to drop every draw at END: the pushbuffer is still
++ * walked (state, semaphores, flips), only rasterising is skipped. For timing
++ * the guest without the CPU rasteriser in the way. */
++volatile int g_nv2a_skip_draws;
++
+ static void draw_primitive(void)
+ {
+     float v[4];
+@@ -4101,20 +4106,32 @@ void nv2a_pb_exec_walk_begin(void)
+  * variable and store the same values, the edge flag before the mode, so the
+  * race costs at most a second log line. No Interlocked: tests link the
+  * executor without the platform layer (tests/nv2a_ffp_backend). */
++static volatile int s_flip_pacing_mode = -1;
++
+ int nv2a_pb_exec_flip_pacing(void)
+ {
+-    static volatile int mode = -1;
+-    if (mode < 0) {
++    if (s_flip_pacing_mode < 0) {
+         const char *e = getenv("RECOMP_FLIP_PACING");
+         int m = (!e || !*e || !strcmp(e, "0")) ? 0
+                 : !strcmp(e, "edge") ? 2 : 1;
+         s_flip_hold.edge = m == 2;
+-        mode = m;
++        s_flip_pacing_mode = m;
+         if (e)
+             fprintf(stderr, "  [GPU] flip pacing %s (RECOMP_FLIP_PACING=%s)\n",
+                     m == 0 ? "off" : m == 2 ? "edge" : "on", e);
+     }
+-    return mode;
++    return s_flip_pacing_mode;
++}
++
++/* Switch flip pacing at run time (0 off, 1 on, 2 edge), for a host that
++ * reaches a scene unpaced and then times it at the console's cadence. The
++ * vblank schedule itself is fixed at boot (RECOMP_VBLANK=paced). */
++void nv2a_pb_exec_set_flip_pacing(int m)
++{
++    s_flip_hold.edge = m == 2;
++    s_flip_pacing_mode = m;
++    fprintf(stderr, "  [GPU] flip pacing switched %s\n",
++            m == 0 ? "off" : m == 2 ? "edge" : "on");
+ }
+ 
+ /* The guest vblank count, and whether it is a running clock: vblanks are on
+@@ -4415,7 +4432,9 @@ void nv2a_pb_exec_method(uint32_t subch, uint32_t method, uint32_t param)
+             /* Three ways a batch can have arrived, and only one is in use at
+              * a time: vertices completed by SET_VERTEX4F, a payload written
+              * with INLINE_ARRAY, or indices into the title's own arrays. */
+-            if (s_gpu.imm_count)
++            if (g_nv2a_skip_draws)
++                ;   /* measuring the title's CPU work: no rasterising */
++            else if (s_gpu.imm_count)
+                 draw_immediate();
+             else if (s_gpu.inline_count)
+                 draw_inline_array();
+@@ -5015,3 +5034,8 @@ void nv2a_pb_exec_report(void)
+         s_unhandled_slot[(s_unhandled[i].method & 0x1FFC) / 4] = (uint16_t)(i + 1);
+     fflush(stderr);
+ }
++
++/* Flips the executor has run (NV097_FLIP_INCREMENT_WRITE), for a title-side
++ * sampler that relates guest work to frames. Read without a lock: a torn or
++ * stale value only shifts one sample by a frame. */
++uint32_t nv2a_pb_exec_flip_count(void) { return s_gpu.flips; }

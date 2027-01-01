@@ -1,0 +1,6 @@
+wait:30000
+shot
+save:t1.zip
+wait:6000
+shot
+save:t2.zip

@@ -1,0 +1,14 @@
+== b79 
+nanto-a       498 im 5B87D996 total  49.21 | emu  42.8 vif1  39.2 vif2  32.5 gs  31.4 spu  3.2 iop  5.7 core1  40.3 gpu 24.3 | 1% 13.0  errors 0
+== b79 
+livraison-a   498 im 5D56416D total  44.22 | emu  41.2 vif1  32.2 vif2  26.6 gs  27.9 spu  2.3 iop  5.3 core1  35.5 gpu 30.0 | 1% 13.2  errors 0
+toit-b        497 im 5C945D12 total  47.48 | emu  42.0 vif1  37.0 vif2  30.6 gs  31.7 spu  3.0 iop  5.7 core1  40.4 gpu 37.4 | 1% 17.2  errors 0
+toit-d        500 im 59960320 total  40.42 | emu  38.7 vif1  30.9 vif2  26.1 gs  21.8 spu  3.4 iop  5.3 core1  30.5 gpu 31.9 | 1% 20.0  errors 0
+  73.112 [BENCH] measured: 60 s after 5 s, cpu 500 MHz, bus 222, gpu 222, crossbar 166, battery 98 %, plugged in
+  73.112 [IMAGES] with the city, since the start: 1144 images, 19.0 images/s; the slowest 1 %: 11.2, 5 %: 12.8; half of them under 52 ms, 1 over 100 ms
+  73.112 [IMAGES] ms of work for an image (times it is the longest): emu 43.7 (49 %) vif1 35.4 (9 %) vif2 35.7 (8 %) gs 36.2 (15 %) gpu 39.7 (16 %), the longest one 47.6 of 52.6 | slow ones: emu 72.8 vif1 81.7 vif2 71.5 gs 52.4 gpu 46.0 of 106.0
+errors: 0
+  35.952 [FIXED] vblanks 250 to 1750: 499 images, 1539 M cycles of the EE (check 5BC73114) in 23.51 s: 47.11 ms for an image | time of the threads, ms for an image: emu 41.60 vif1 37.13 vif2 30.84 gs 31.17 spu 2.87 iop 5.43
+  35.949 [IMAGES] with the city, since the start: 499 images, 21.2 images/s; the slowest 1 %: 11.8, 5 %: 13.3; half of them under 45 ms, 0 over 100 ms
+  35.949 [IMAGES] ms of work for an image (times it is the longest): emu 42.0 (47 %) vif1 36.2 (7 %) vif2 36.9 (9 %) gs 39.7 (27 %) gpu 39.6 (8 %), the longest one 45.7 of 47.1
+errors: 0

@@ -1,0 +1,7 @@
+== f129 
+livraison-b   477 im 5B097526 total  48.10 | emu  43.3 vif1  39.1 vif2  35.1 gs  34.9 spu  0.0 iop  8.2 core1  43.2 gpu 24.1 | 1% 20.8  errors 0
+== f129m memoire=0
+livraison-b   477 im 5B097526 total  48.31 | emu  43.3 vif1  39.1 vif2  35.0 gs  35.2 spu  0.0 iop  8.2 core1  43.4 gpu 24.2 | 1% 20.4  errors 0
+== f129 
+nanto-b       494 im 5C54017E total  45.50 | emu  41.3 vif1  37.6 vif2  30.9 gs  31.8 spu  0.0 iop  9.0 core1  40.7 gpu 22.6 | 1% 17.2  errors 0
+toit-b        486 im 5C327503 total  45.85 | emu  41.4 vif1  37.9 vif2  32.6 gs  31.9 spu  0.0 iop  8.9 core1  40.8 gpu 29.7 | 1% 16.9  errors 0

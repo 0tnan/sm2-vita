@@ -1,0 +1,5 @@
+wait:2500
+lup+cross:2500
+rate:9000
+lup+r2:1200
+rate:5000

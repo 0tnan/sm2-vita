@@ -1,0 +1,9 @@
+wait:5000
+shot
+wait:5000
+shot
+wait:5000
+shot
+wait:5000
+shot
+save:c.zip

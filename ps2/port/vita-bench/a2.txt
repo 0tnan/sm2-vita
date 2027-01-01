@@ -1,0 +1,24 @@
+== a2-nanto-a
+  52.187 [BENCH] measured: 40 s after 5 s, cpu 500 MHz, bus 222, gpu 222, crossbar 166, battery 79 %, plugged in
+  52.186 [IMAGES] with the city, since the start: 538 images, 13.4 images/s; the slowest 1 %: 9.4, 5 %: 10.5; half of them under 78 ms, 3 over 100 ms
+  52.187 [IMAGES] ms of work for an image (times it is the longest): emu 62.3 (19 %) vif1 52.8 (1 %) vif2 55.1 (4 %) gs 70.9 (74 %) gpu 28.0 (0 %), the longest one 73.4 of 74.4 | slow ones: emu 81.8 vif1 81.0 vif2 78.4 gs 89.8 gpu 30.1 of 112.3
+errors: 0
+== a2-livraison-a
+grep: vita-bench/a2-livraison-a/log.txt: No such file or directory
+  51.913 [BENCH] measured: 40 s after 5 s, cpu 500 MHz, bus 222, gpu 222, crossbar 166, battery 79 %, plugged in
+  51.912 [IMAGES] with the city, since the start: 692 images, 17.3 images/s; the slowest 1 %: 8.8, 5 %: 10.5; half of them under 57 ms, 8 over 100 ms
+  51.912 [IMAGES] ms of work for an image (times it is the longest): emu 53.0 (74 %) vif1 34.6 (1 %) vif2 36.0 (4 %) gs 40.1 (19 %) gpu 25.2 (0 %), the longest one 55.0 of 57.7 | slow ones: emu 89.3 vif1 53.6 vif2 96.4 gs 68.9 gpu 30.5 of 112.0
+errors: 0
+== a2-toit-d
+grep: vita-bench/a2-toit-d/log.txt: No such file or directory
+  52.075 [BENCH] measured: 40 s after 5 s, cpu 500 MHz, bus 222, gpu 222, crossbar 166, battery 80 %, plugged in
+  52.075 [IMAGES] with the city, since the start: 748 images, 18.7 images/s; the slowest 1 %: 13.6, 5 %: 15.0; half of them under 53 ms, 0 over 100 ms
+  52.075 [IMAGES] ms of work for an image (times it is the longest): emu 49.3 (89 %) vif1 32.7 (0 %) vif2 39.6 (9 %) gs 32.1 (0 %) gpu 34.1 (0 %), the longest one 49.8 of 53.5
+errors: 0
+./banc.sh:47: unmatched '
+== a2-devant-c
+grep: vita-bench/a2-devant-c/log.txt: No such file or directory
+  52.045 [BENCH] measured: 40 s after 5 s, cpu 500 MHz, bus 222, gpu 222, crossbar 166, battery 80 %, plugged in
+  52.045 [IMAGES] with the city, since the start: 799 images, 20.8 images/s; the slowest 1 %: 14.2, 5 %: 15.6; half of them under 47 ms, 0 over 100 ms
+  52.045 [IMAGES] ms of work for an image (times it is the longest): emu 43.6 (78 %) vif1 29.8 (1 %) vif2 30.3 (3 %) gs 33.8 (16 %) gpu 21.7 (0 %), the longest one 44.5 of 48.1
+errors: 0

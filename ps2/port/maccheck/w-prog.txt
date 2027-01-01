@@ -1,0 +1,5 @@
+wait:1500
+shot
+lup+cross:1200
+wait:300
+shot

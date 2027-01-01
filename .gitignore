@@ -1,0 +1,107 @@
+# Tout est ignoré, sauf ce qui est autorisé plus bas : le code, les scripts et les notes.
+# Le dossier reçoit sans cesse de nouveaux essais (états, images, journaux) et contient le jeu :
+# rien de tout ça ne doit être suivi ni publié.
+# Pour ajouter un type de fichier : une ligne « !*.ext » dans la partie 1.
+# Vérifier un fichier : git check-ignore -v <chemin>
+
+*
+!*/
+
+# ---- 1. Autorisé partout
+!.gitignore
+!*.md
+!*.c
+!*.h
+!*.cpp
+!*.inc
+!*.inl
+!*.cg
+!*.py
+!*.sh
+!*.swift
+!*.patch
+!CMakeLists.txt
+
+# ---- 2. Autorisé à un endroit précis
+# scénarios et listes des bancs d'essai
+!/ps2/port/sim/*.txt
+!/ps2/port/maccheck/*.txt
+!/ps2/port/vita-bench/*.txt
+!/ps2/port/shacc/*.txt
+# ce que le VPK embarque et qui ne se refait pas avec les seules sources
+!/ps2/port/shaders/*.gxp
+!/ps2/port/sce_sys/**
+!/ps2/port/police/*
+# les adresses de code atteintes, lues par le traducteur (eecfg.py)
+!/ps2/eerecomp/dynblocks.txt
+# Xbox : réglages de la traduction
+!/sm2recomp/seeds/*.json
+
+# ---- 3. Jamais, même pour les types autorisés (à garder en dernier)
+.DS_Store
+__pycache__/
+.cache/
+.venv/
+obj/
+obj-*/
+build/
+build-*/
+*.dSYM/
+
+# le jeu, et ce qui en est tiré automatiquement
+/iso/
+/jouer/
+/ps2/disc/
+/ps2/disc-mod/
+/ps2/captures/
+/ps2/eerecomp/caps/
+/ps2/port/gen/
+/ps2/eerecomp/vita/gen/
+/ps2/vu/auto/
+/ps2/vu/auto-vita/
+/sm2recomp/game/
+/sm2recomp/save/
+/sm2recomp/captures/
+/sm2recomp/src/recomp/
+# programmes VU1 et IOP du disque, traduits tels quels (vu2c.py, vuauto.py, iop2c.py) : se refont avec le jeu.
+# Les hand*.c, réécrits à la main, restent suivis.
+/ps2/port/vu1/auto/
+/ps2/port/vu1/prog*.c
+/ps2/port/vu1/slow*.c
+/ps2/port/vu1/clip*.c
+/ps2/port/vu1/skel*.c
+/ps2/vu/prog*.c
+/ps2/vu/slow*.c
+/ps2/vu/clip*.c
+/ps2/vu/vita/progs.h
+/ps2/port/iop/iop_blocks.cpp
+/ps2/port/iop/blocks/
+# la jaquette et l'écran titre (images/build.sh les refait)
+/ps2/port/sce_sys/**/*.png
+
+# résultats des essais
+/ps2/probe/runs/
+/ps2/probe/playdata*/
+/ps2/port/vita-logs/
+/ps2/port/vita-bench/*/
+/ps2/port/sim/*/
+/ps2/port/versions/
+# vieux contrôles à usage unique, liés à ce Mac (seuls les outils en Python sont gardés)
+!/ps2/port/sim/verif/
+/ps2/port/sim/verif/**/*.sh
+/ps2/port/maccheck/*/
+!/ps2/port/maccheck/inc/
+/ps2/port/blocs/*/
+/ps2/port/sim/sym*.txt
+/sm2recomp/runs/
+/sm2recomp/logs/
+/bench/out/
+
+# outils téléchargés, et dépôts des autres (chacun a son propre .git)
+/tools/vitasdk/
+/tools/dl/
+/upstream/
+
+# sauvegardes et clés
+*.suprx
+*.env

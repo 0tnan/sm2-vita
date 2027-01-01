@@ -1,0 +1,8 @@
+wait:1000
+city:1
+fly:3000 -0.7 0
+city:1
+shot
+fly:3000 0 0.7
+city:1
+shot

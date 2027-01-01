@@ -1,0 +1,15 @@
+wait:300
+r2+lup:2500
+lup:200
+cross:250
+r2+lup:2500
+lup:200
+r2+lleft:2000
+cross:250
+r2+lup:2500
+square:200
+square:200
+triangle:300
+r2+lright:2500
+shot
+r2+lup:2500

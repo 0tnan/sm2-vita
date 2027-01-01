@@ -1,0 +1,6 @@
+wait:400
+cross:300
+wait:15500
+shot
+save:tuto.zip
+wait:200

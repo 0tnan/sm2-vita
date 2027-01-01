@@ -1,0 +1,4 @@
+wait:400
+shot
+wait:2000
+shot

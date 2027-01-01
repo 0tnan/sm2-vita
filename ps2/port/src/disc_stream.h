@@ -1,0 +1,16 @@
+// Disc image on the memory card: 64-bit offsets (the C library's stop at
+// 2 GB, the game's image is 4.1 GB) and read-ahead.
+#pragma once
+#include <memory>
+#include "Stream.h"
+std::unique_ptr<Framework::CStream> OpenDiscStream(const char* path);
+
+// time spent waiting for the memory card, since the last [STAT] line
+struct DISC_STATS
+{
+	uint32 reads = 0, bytes = 0, asked = 0;
+	uint32 ahead = 0; // blocks read by the other thread, before they were wanted
+	uint32 soon = 0; // the same, for what the game had just asked for
+	uint32 time = 0, longest = 0; // microseconds
+};
+extern DISC_STATS g_discStats;

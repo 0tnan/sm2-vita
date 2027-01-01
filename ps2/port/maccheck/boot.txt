@@ -1,0 +1,7 @@
+wait:1700
+save:a.zip
+wait:700
+save:b.zip
+wait:700
+save:c.zip
+shot

@@ -1,0 +1,26 @@
+== t125 
+toit-a        498 im 5A27D3FE total  40.87 | emu  38.3 vif1  31.6 vif2  28.2 gs  26.3 spu  0.0 iop  8.8 core1  35.1 gpu 34.9 | 1% 14.7  errors 0
+devant-a      500 im 59E3270F total  38.59 | emu  34.7 vif1  29.0 vif2  26.6 gs  23.8 spu  0.0 iop  8.6 core1  32.4 gpu 20.9 | 1% 14.9  errors 0
+devant-b      494 im 59FFF52C total  41.78 | emu  35.7 vif1  34.5 vif2  31.7 gs  27.1 spu  0.0 iop  8.9 core1  36.0 gpu 16.7 | 1% 17.5  errors 0
+devant-c      500 im 5994F555 total  34.07 | emu  32.5 vif1  25.0 vif2  22.8 gs  19.3 spu  0.0 iop  7.7 core1  26.9 gpu 17.5 | 1% 27.0  errors 0
+devant-d      500 im 59CA377D total  36.28 | emu  33.4 vif1  25.3 vif2  22.8 gs  19.6 spu  0.0 iop  8.2 core1  27.7 gpu 17.8 | 1% 21.3  errors 0
+devant-e      500 im 5994E2EB total  31.42 | emu  29.9 vif1  16.7 vif2  16.5 gs  13.4 spu  0.0 iop  7.7 core1  21.1 gpu 16.1 | 1% 20.4  errors 0
+devant-f      500 im 5994F55B total  31.31 | emu  29.7 vif1  16.9 vif2  16.6 gs  13.4 spu  0.0 iop  7.7 core1  21.1 gpu 16.1 | 1% 21.3  errors 0
+livraison-a   483 im 5A496404 total  39.49 | emu  37.7 vif1  27.8 vif2  25.6 gs  24.3 spu  0.0 iop  7.8 core1  32.1 gpu 26.1 | 1% 18.5  errors 0
+livraison-b   477 im 5B097526 total  48.23 | emu  43.3 vif1  39.5 vif2  35.4 gs  34.8 spu  0.0 iop  8.6 core1  43.3 gpu 24.3 | 1% 20.4  errors 0
+livraison-c   500 im 5A87B25A total  43.42 | emu  40.0 vif1  35.7 vif2  32.2 gs  31.9 spu  0.0 iop  8.1 core1  40.0 gpu 24.8 | 1% 18.5  errors 0
+livraison-d   499 im 5C5854AE total  41.15 | emu  39.7 vif1  32.1 vif2  28.4 gs  29.8 spu  0.0 iop  7.7 core1  37.5 gpu 25.0 | 1% 16.4  errors 0
+livraison-e   499 im 5A640731 total  41.52 | emu  40.0 vif1  32.5 vif2  30.3 gs  27.7 spu  0.0 iop  8.4 core1  36.1 gpu 17.4 | 1% 25.0  errors 0
+livraison-f   500 im 5AF371CC total  39.29 | emu  37.8 vif1  26.1 vif2  24.0 gs  22.5 spu  0.0 iop  7.9 core1  30.4 gpu 25.9 | 1% 18.5  errors 0
+nanto-a       488 im 5C31B683 total  45.95 | emu  41.9 vif1  36.9 vif2  31.4 gs  29.8 spu  0.0 iop 10.3 core1  40.1 gpu 19.5 | 1% 18.5  errors 0
+nanto-b       492 im 5C80B321 total  46.00 | emu  41.4 vif1  37.6 vif2  30.9 gs  31.7 spu  0.0 iop  9.6 core1  41.2 gpu 22.7 | 1% 16.9  errors 0
+nanto-c       496 im 5ADC4F3B total  43.79 | emu  39.9 vif1  37.0 vif2  31.4 gs  30.3 spu  0.0 iop  9.1 core1  39.5 gpu 20.9 | 1% 23.8  errors 0
+nanto-d       477 im 5AED7A7A total  43.12 | emu  39.5 vif1  33.1 vif2  29.1 gs  29.3 spu  0.0 iop  9.2 core1  38.5 gpu 24.7 | 1% 12.0  errors 0
+nanto-e       498 im 5AC32BFF total  43.18 | emu  39.4 vif1  35.6 vif2  31.7 gs  29.6 spu  0.0 iop  9.2 core1  38.8 gpu 24.7 | 1% 17.9  errors 0
+nanto-f       486 im 5B2C698F total  46.55 | emu  41.2 vif1  38.3 vif2  32.7 gs  32.0 spu  0.0 iop  9.4 core1  41.4 gpu 25.5 | 1% 17.2  errors 0
+toit-b        486 im 5C32E482 total  46.17 | emu  41.3 vif1  37.8 vif2  32.7 gs  31.8 spu  0.0 iop  9.5 core1  41.3 gpu 29.9 | 1% 15.9  errors 0
+toit-c        500 im 59BBBA55 total  38.89 | emu  36.7 vif1  30.1 vif2  26.4 gs  25.7 spu  0.0 iop  8.7 core1  34.4 gpu 32.2 | 1% 22.2  errors 0
+toit-d        500 im 59960DFE total  37.43 | emu  36.0 vif1  23.7 vif2  23.4 gs  20.0 spu  0.0 iop  9.0 core1  29.0 gpu 25.5 | 1% 21.3  errors 0
+toit-e        500 im 5A33637E total  43.34 | emu  39.0 vif1  34.0 vif2  30.2 gs  30.5 spu  0.0 iop  9.2 core1  39.7 gpu 28.4 | 1% 12.8  errors 0
+toit-f        498 im 5A8CD339 total  41.96 | emu  38.1 vif1  34.4 vif2  30.2 gs  29.1 spu  0.0 iop  8.6 core1  37.8 gpu 28.4 | 1% 16.1  errors 0
+TOUR END
