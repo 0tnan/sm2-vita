@@ -8,21 +8,23 @@ fichiers du jeu, ni le code qui en est traduit.
 
 *In English: a PS Vita port of the PS2 version of Spider-Man 2 (European disc). The game's MIPS code is translated to C
 ahead of time, its VU1 programs are rewritten in NEON or moved to the GPU, and the rest of the console comes from the
-[Play!](https://github.com/jpd002/Play-) emulator. You need your own disc; no game data is included. The notes are in French.*
+[Play!](https://github.com/jpd002/Play-) emulator. You need your own disc; no game data is included. Texts can be in English;
+English voices also need your own American disc (SLUS-20776). The notes are in French.*
 
 ## Où ça en est
 
 | | |
 |---|---|
-| Version | 1.0 |
+| Version | 1.1 |
 | Vitesse en ville | environ 22 images/s en moyenne sur une vraie partie de 2 h. Le jeu européen plafonne à 25 |
 | Vitesse du jeu | 100 % de celle de la PS2 : quand la console ne suit pas, des images sautent, le jeu ne ralentit pas |
 | Affichage | 960 × 544, anticrénelage ×4 |
 | Son, vidéos, sauvegardes | fonctionnent |
 
 En plus du jeu d'origine : une page de réglages graphiques dans le menu pause (foule, circulation, détail, distance,
-ombres, anticrénelage, rythme des images) et, en option, les lieux de la grande carte sur la mini-carte. Sans y toucher,
-le jeu fait exactement les mêmes calculs que sur PS2.
+ombres, anticrénelage, rythme des images), le choix séparé de la langue des textes (français, anglais, allemand, espagnol,
+italien) et des voix (les mêmes sauf l'italien ; l'anglais demande aussi le disque américain) et, en option, les lieux de
+la grande carte sur la mini-carte. Sans y toucher, le jeu fait exactement les mêmes calculs que sur PS2.
 
 ## Jouer
 
@@ -68,7 +70,7 @@ parties lentes par du code fait pour ce jeu.
 
 ## Construire
 
-Il faut l'image de **son propre** disque européen `SLES-52372` (édition française, allemande et espagnole ; le portage démarre en
+Il faut l'image de **son propre** disque européen `SLES-52372` (voix françaises, allemandes et espagnoles ; le portage démarre en
 français), environ 2 Go de libre et une connexion à internet.
 
 **Windows 10 ou 11** : glisser le fichier `.iso` sur `fabrique.cmd`. La première fois, il demande d'installer le Linux
@@ -88,6 +90,10 @@ commande `./fabrique.sh "Spider-Man 2 (Europe).iso"`.
 La commande vérifie que c'est le bon disque, télécharge une fois ce qui manque (VitaSDK, Play! à la bonne version, le
 simulateur), traduit et compile le jeu, puis donne `ps2/port/sm2vita.vpk`. Relancée après une erreur, elle reprend où
 elle s'était arrêtée. Le chemin du projet ne doit pas contenir d'espace (sous Windows, peu importe).
+
+**Voix anglaises** (facultatif) : donner aussi le disque américain, `./fabrique.sh <jeu européen.iso> <jeu américain.iso>`.
+`voix-anglaises.bin` (614 Mo) arrive à côté de `fabrique.sh` ; il se copie dans `ux0:data/sm2vita/`. Sans cette commande (sous
+Windows par exemple), copier l'ISO américain entier dans `ux0:data/sm2vita/us/` donne le même résultat.
 
 Tout ce qui vient du jeu est lu sur le disque. [`recette.json`](ps2/port/recette/recette.json) dit où : des adresses,
 des tailles et des listes de registres, pas de code du jeu. Le profil du compilateur (`profil.tar.xz`) ne contient que

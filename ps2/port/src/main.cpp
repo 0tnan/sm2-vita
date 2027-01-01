@@ -36,6 +36,7 @@
 #include "disc_stream.h"
 #include "font.h"
 #include "settings.h"
+#include "languages.h"
 #include "menu.h"
 #include "bench.h"
 #include "images.h"
@@ -562,6 +563,8 @@ static void LoadOptions()
 			if(sscanf(line, "morceaux=%d", &v) == 1) g_hostPieceWays = v;
 			if(sscanf(line, "pas=%d", &v) == 1) g_hostPaceOn = v;
 			if(sscanf(line, "lieux=%d", &v) == 1) g_hostPlaces = v; // the places of the big map on the small one
+			if(sscanf(line, "textes=%d", &v) == 1) g_hostTexts = std::clamp(v, 0, 5); // languages.h
+			if(sscanf(line, "voix=%d", &v) == 1) g_hostVoices = std::clamp(v, 0, 5);
 			if(sscanf(line, "toiles=%d", &v) == 1) ee_webs_far = v > 0 ? v : 1e30f; // m: the webs with a larger sphere look for walls point by point, 0: never (ee_webs.h)
 			if(sscanf(line, "toiles_min=%d", &v) == 1) ee_webs_least = v; // tests: spheres of at least so many metres
 			if(sscanf(line, "toiles_controle=%d", &v) == 1) ee_webs_check = v; // tests: the way of the game as well, and both compared
@@ -908,20 +911,54 @@ static void LogSound(const uint8* ram)
 
 int HostPrecompile(CPS2VM&, const char*);
 
-static std::string FindDisc()
+static READER FileReader(SceUID file)
 {
-	SceUID dir = sceIoDopen(DATA_DIR);
+	return [file](uint64_t at, void* out, uint32_t length) { return sceIoPread(file, out, length, at) == static_cast<int>(length); };
+}
+
+// The disc of the game; and where the English voices are: voix-anglaises.bin, or the American disc, in the same folder or in us/
+static std::string FindDisc(std::string& voices)
+{
 	std::string found;
-	SceIoDirent entry = {};
-	while(dir >= 0 && sceIoDread(dir, &entry) > 0)
+	for(const std::string folder : {DATA_DIR "/", DATA_DIR "/us/"})
 	{
-		std::string name = entry.d_name, ext = name.size() > 4 ? name.substr(name.size() - 4) : "";
-		std::transform(ext.begin(), ext.end(), ext.begin(), ::tolower);
-		if(name[0] != '.' && (ext == ".iso" || ext == ".chd" || ext == ".cso")) found = DATA_DIR "/" + name;
-		memset(&entry, 0, sizeof(entry));
+		SceUID dir = sceIoDopen(folder.c_str());
+		SceIoDirent entry = {};
+		while(dir >= 0 && sceIoDread(dir, &entry) > 0)
+		{
+			std::string name = entry.d_name, ext = name.size() > 4 ? name.substr(name.size() - 4) : "";
+			std::transform(ext.begin(), ext.end(), ext.begin(), ::tolower);
+			memset(&entry, 0, sizeof(entry));
+			if(name[0] == '.') continue;
+			bool american = name == "voix-anglaises.bin";
+			if(!american && ext != ".iso" && ext != ".chd" && ext != ".cso") continue;
+			if(ext == ".iso")
+			{
+				SceUID file = sceIoOpen((folder + name).c_str(), SCE_O_RDONLY, 0);
+				uint64_t at, size;
+				american = file >= 0 && FindOnDisc(FileReader(file), "SLUS_207.76", at, size);
+				if(file >= 0) sceIoClose(file);
+			}
+			if(!american) { if(folder == DATA_DIR "/") found = folder + name; }
+			else if(voices.empty() || ext == ".bin") voices = folder + name;
+		}
+		if(dir >= 0) sceIoDclose(dir);
 	}
-	if(dir >= 0) sceIoDclose(dir);
 	return found;
+}
+
+static std::vector<DISC_PIECE> FindVoices(const std::string& disc, const std::string& voices)
+{
+	std::vector<DISC_PIECE> pieces;
+	if(disc.empty() || voices.empty()) return pieces;
+	SceUID a = sceIoOpen(disc.c_str(), SCE_O_RDONLY, 0), b = sceIoOpen(voices.c_str(), SCE_O_RDONLY, 0);
+	std::string why = "cannot be opened";
+	if(a >= 0 && b >= 0) pieces = EnglishVoices(FileReader(a), FileReader(b), sceIoLseek(b, 0, SCE_SEEK_END), why);
+	if(a >= 0) sceIoClose(a);
+	if(b >= 0) sceIoClose(b);
+	if(pieces.empty()) HostLog("[HOST] English voices, %s: %s", voices.c_str(), why.c_str());
+	else HostLog("[HOST] English voices: %s, %u pieces", voices.c_str(), static_cast<unsigned>(pieces.size()));
+	return pieces;
 }
 
 int main()
@@ -945,10 +982,17 @@ int main()
 	sceTouchSetSamplingState(SCE_TOUCH_PORT_FRONT, SCE_TOUCH_SAMPLING_STATE_START);
 
 	ScreenOpen();
-	Say(0xFFFFFFFF, "Spider-Man 2, version 1.0");
+	Say(0xFFFFFFFF, "Spider-Man 2, version 1.1");
 	HostLog("[HOST] main at %p", reinterpret_cast<void*>(&LoadOptions));
 	HostLog("[HOST] clocks: cpu %d, bus %d, gpu %d", scePowerGetArmClockFrequency(), scePowerGetBusClockFrequency(), scePowerGetGpuClockFrequency());
+	std::string voices;
+	auto disc = FindDisc(voices);
+	auto pieces = FindVoices(disc, voices);
+	if(!pieces.empty()) Menu::English();
 	LoadOptions();
+	if(g_hostVoices == ENGLISH && pieces.empty()) g_hostVoices = g_hostTexts == GERMAN || g_hostTexts == SPANISH ? g_hostTexts : FRENCH;
+	if(g_hostVoices == ENGLISH) DiscPieces(voices.c_str(), pieces);
+	HostLog("[HOST] languages: texts %d, voices %d", g_hostTexts, g_hostVoices);
 
 	SceIoStat st;
 	if(!g_bench.on && sceIoGetstat("ur0:data/libshacccg.suprx", &st) < 0)
@@ -957,7 +1001,6 @@ int main()
 		Say(0xFF6060FF, "C'est le compilateur de shaders du systeme : ShaRKF00D l'installe.");
 		Stop();
 	}
-	auto disc = FindDisc();
 	if(disc.empty())
 	{
 		Say(0xFF6060FF, "Image du disque introuvable.");
@@ -966,6 +1009,8 @@ int main()
 		Stop();
 	}
 	Say(0xFF60E060, "Disque : %s", disc.c_str());
+	if(!pieces.empty()) Say(0xFF60E060, "Voix anglaises : %s", voices.c_str());
+	else if(!voices.empty()) Say(0xFF60C0FF, "Voix anglaises inutilisables : %s (voir log.txt)", voices.c_str());
 	if(!VitaCodeArena::Init(16 * 1024 * 1024) && !VitaCodeArena::Init(8 * 1024 * 1024))
 	{
 		Say(0xFF6060FF, "Pas de memoire pour le code genere (voir log.txt).");
@@ -1005,6 +1050,7 @@ int main()
 		}
 		ImagesStart(reinterpret_cast<const volatile uint32*>(&vm->m_ee->m_EE.m_State.nGPR[29].nV0));
 		vm->m_ee->m_os->BootFromCDROM();
+		LanguagesStart(vm->m_ee->m_ram, g_hostTexts, g_hostVoices);
 		HostLog("[HOST] booting");
 		LogLater();
 		vm->Resume();

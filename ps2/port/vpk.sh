@@ -74,7 +74,7 @@ $V/arm-vita-eabi-size $E
 [ "$1" = link ] && exit
 $V/vita-elf-create sm2vita.elf sm2vita.velf
 $V/vita-make-fself -c sm2vita.velf eboot.bin
-$V/vita-mksfoex -s TITLE_ID=PSTV00002 -s APP_VER=01.00 -d ATTRIBUTE2=12 "Spider-Man 2" param.sfo
+$V/vita-mksfoex -s TITLE_ID=PSTV00002 -s APP_VER=01.10 -d ATTRIBUTE2=12 "Spider-Man 2" param.sfo
 rm -f sm2vita.vpk
 L=(); for f in $(cd sce_sys && find . -type f | sed 's|^\./||'); do L+=(-a sce_sys/$f=sce_sys/$f); done
 if [ -f jit.bin ] && grep -qa "$ID" jit.bin; then L+=(-a jit.bin=jit.bin); else echo "WARNING: no jit.bin of this build (sim/cache.sh makes it): the first run will be slow"; fi

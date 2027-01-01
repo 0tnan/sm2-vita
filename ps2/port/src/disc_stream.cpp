@@ -5,8 +5,10 @@
 #include <atomic>
 #include <cstring>
 #include <stdexcept>
+#include <string>
 #include <thread>
 #include "gxm_core.h"
+#include "languages.h"
 #include "Sm2Probe.h"
 #include "Sleeper.h"
 
@@ -14,6 +16,9 @@ int g_hostReadAhead = 1; // option lecture. 0: only for tests; 2: as up to 0.49,
 
 DISC_STATS g_discStats;
 static uint64 s_left = 0; // less than one KB, not yet in g_hostAsked
+static std::string s_other;
+static std::vector<DISC_PIECE> s_pieces;
+void DiscPieces(const char* other, std::vector<DISC_PIECE> pieces) { s_other = other, s_pieces = std::move(pieces); }
 extern void (*g_hostDiscSoon)(uint32 sector, uint32 count); // Iop_Cdvdman.cpp
 
 class CDiscStream : public Framework::CStream
@@ -28,6 +33,8 @@ public:
 			throw std::runtime_error("disc image: cannot open");
 		}
 		m_size = sceIoLseek(m_file, 0, SCE_SEEK_END);
+		if(!s_pieces.empty()) m_other = sceIoOpen(s_other.c_str(), SCE_O_RDONLY, 0), m_pieces = s_pieces;
+		if(m_other < 0 && !m_pieces.empty()) HostLog("[DISC] %s: %08X", s_other.c_str(), m_other), m_pieces.clear();
 		for(auto& b : m_buffers) b.data = std::make_unique<uint8[]>(BUFFER);
 		m_worker = std::thread([this]() { Work(); });
 		HostLog("[DISC] %s: %llu bytes", path, static_cast<unsigned long long>(m_size));
@@ -43,6 +50,7 @@ public:
 		m_work.Wake();
 		m_worker.join();
 		sceIoClose(m_file);
+		if(m_other >= 0) sceIoClose(m_other);
 	}
 
 	void Seek(int64 position, Framework::STREAM_SEEK_DIRECTION whence) override
@@ -213,10 +221,28 @@ private:
 
 	int Fill(BUFFERED& b)
 	{
-		int n = sceIoPread(m_file, b.data.get(), b.wanted, b.start);
-		if(n < 0) HostLog("[DISC] read at %llu: %08X", static_cast<unsigned long long>(b.start), n);
-		b.filled = std::max(0, n);
-		return n;
+		int n = 0;
+		uint32 done = 0;
+		while(done < b.wanted)
+		{
+			// nearly always the disc itself, in one go
+			SceUID file = m_file;
+			uint64 at = b.start + done, length = b.wanted - done;
+			for(auto& p : m_pieces)
+			{
+				if(p.start + p.length <= at) continue;
+				if(p.start > at) length = std::min<uint64>(length, p.start - at);
+				else length = std::min<uint64>(length, p.start + p.length - at), at = at - p.start + p.at, file = p.other ? m_other : m_file;
+				break;
+			}
+			n = sceIoPread(file, b.data.get() + done, length, at);
+			if(n < 0) HostLog("[DISC] read at %llu (%s): %08X", static_cast<unsigned long long>(at), file == m_file ? "disc" : "voices", n);
+			if(n <= 0) break;
+			done += n;
+			if(static_cast<uint64>(n) < length) break; // the end of the disc
+		}
+		b.filled = done;
+		return done ? done : n;
 	}
 
 	BUFFERED* Load(uint64 position)
@@ -239,7 +265,8 @@ private:
 	}
 
 	static inline CDiscStream* s_last = nullptr;
-	SceUID m_file = -1;
+	SceUID m_file = -1, m_other = -1;
+	std::vector<DISC_PIECE> m_pieces; // in order
 	uint64 m_size = 0, m_position = 0;
 	uint32 m_uses = 0;
 	bool m_eof = false;

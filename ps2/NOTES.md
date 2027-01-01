@@ -3988,5 +3988,20 @@ Format d'une banque : `WAVEBK11`, +16 taille de l'en-tête, +64 nombre, +68 tabl
 
 **Essai sur le Mac** : ISO européenne avec le `SOUNDS.PAK` US à la place du sien, `5E2610=1`, `5E27CC=0` : menus, chapitre et tutoriel en anglais ; `NATUT001_EN` puis
 `NATUT002_EN` reconnus dans le son enregistré (110,4 s et 125,9 s). Le suffixe des voix vient de `3BACBC` (EN, PL, FR, DE, ES, IT), celui des textes de `3BAD30` : deux réglages
-séparés sont possibles. **À faire si l'utilisateur le veut** : options `textes` et `voix`, un fichier de voix tiré du disque US, lu par `disc_stream.cpp` (attention :
-`main.cpp` prend le premier `.iso` du dossier). Pas encore vu : textes français avec voix anglaises, calage des cinématiques, console.
+séparés sont possibles.
+
+### 1.1 : la langue des textes et celle des voix (2027-01-02)
+
+`src/languages.cpp`. Options `textes` et `voix` (0 anglais, 2 français, 3 allemand, 4 espagnol, 5 italien), deux lignes de la page RÉGLAGES (ex-GRAPHISMES), lues au démarrage.
+- **Textes** : entre le chargement du programme et sa première instruction, `5E27CC` = la langue et `5E2610` = 1 (déjà choisie). **Voix** : les deux lettres de `65C3A0 + 8 × langue` (EN, PL,
+  FR, DE, ES, IT) sont remplacées par celles des voix ; rien d'autre que `3BACBC` ne les lit. Aucun code du jeu n'est changé. Français + français : rien n'est écrit du tout.
+- **Voix anglaises** : `disc_stream.cpp` lit `SOUNDS.PAK` par morceaux, comme s'il était celui du disque US : son en-tête et ses 46 banques `_EN` viennent d'un autre fichier, les 59 autres
+  banques de l'ISO européenne. Ce fichier : `voix-anglaises.bin` (614 Mo, `recette/voix.py`, ou `fabrique.sh` avec les deux ISO), ou l'ISO US entière dans `us/`. `maccheck/voix-essai.cpp`
+  compare les 1 041 152 000 octets vus par le jeu à ceux du disque US (identiques, dans les deux cas) et vérifie que les fichiers coupés ou étrangers sont refusés.
+- **Piège des sauvegardes** : le titre écrit dans `icon.sys` est « Spider-Man 2 » en anglais (`661CB8`), « Spider-Man 2(tm) » ailleurs (`661CC8`), et le jeu refuse une carte dont le titre
+  n'est pas le sien (LOAD FAILED). Le même titre partout : une sauvegarde française se charge en anglais, et l'inverse (`maccheck/langues-carte.txt`, `langues-ecrire.txt`).
+- **Cinématiques** : là où l'anglais et le français diffèrent le plus (`SA09`, `SA15`, `SA18`, `REACTOR`), la durée anglaise est exactement l'allemande et l'espagnole. Hors logo Treyarch
+  (-2,7 s), il reste 1,6 s au plus (`SA98_CATFUN`).
+- Mac, nouvelle partie jusqu'au narrateur, onde sonore reconnue : textes FR + voix EN, EN + FR, IT + ES, et sans option (FR + FR). `maccheck/voix.sh` fait l'ISO d'essai, `langues.txt` le scénario.
+- **Piège de maccheck** : sans `SM2_LIMIT=1`, un appui de 200 ms dure plusieurs fois plus longtemps dans le jeu, et le héros peut rester dans une pose (bras levés). À vitesse réelle, le code
+  d'origine, celui de la 1.0 et celui-ci font pareil. Juger les mouvements seulement avec `SM2_LIMIT=1`.

@@ -1,5 +1,6 @@
 #include "menu.h"
 #include "menu_font.h"
+#include "languages.h"
 #include "settings.h"
 #include <algorithm>
 #include <atomic>
@@ -35,7 +36,7 @@ namespace
 	{
 		const char *key, *name, *help;
 		int* value;
-		CHOICE choices[4];
+		CHOICE choices[5];
 		int count;
 	};
 	ITEM g_items[] = {
@@ -48,8 +49,10 @@ namespace
 	    {"lissage", "ANTICRÉNELAGE", "Adoucit les bords des objets.", &g_hostSmoothWanted, {{"NON", 0}, {"×2", 1}, {"×4", 2}}, 3},
 	    {"pas", "RYTHME DES IMAGES", "Fixe : 20 images par seconde, toutes de la même durée.", &g_hostPaceOn, {{"VARIABLE", 1}, {"FIXE", 3}}, 2},
 	    {"lieux", "LIEUX SUR LA MINI-CARTE", "Boutiques, pizzeria, MJ... Ce que montre la grande carte.", &g_hostPlaces, {{"NON", 0}, {"OUI", 1}}, 2},
+	    {"textes", "LANGUE DES TEXTES", "Au prochain lancement du jeu.", &g_hostTexts, {{"FRANÇAIS", FRENCH}, {"ANGLAIS", ENGLISH}, {"ALLEMAND", GERMAN}, {"ESPAGNOL", SPANISH}, {"ITALIEN", ITALIAN}}, 5},
+	    {"voix", "LANGUE DES VOIX", "Au prochain lancement. L'anglais demande le disque américain.", &g_hostVoices, {{"FRANÇAIS", FRENCH}, {"ALLEMAND", GERMAN}, {"ESPAGNOL", SPANISH}, {"ANGLAIS", ENGLISH}}, 3},
 	};
-	enum { ITEMS = std::size(g_items), CITY = 1, CITY_END = 5 };
+	enum { ITEMS = std::size(g_items), CITY = 1, CITY_END = 5, VOICES = ITEMS - 1 };
 	const int PRESETS[3][4] = {{100, 100, 100, 0}, {50, 50, 75, 600}, {25, 25, 50, 300}};
 
 	//------------------------------------------------------------ drawing, in ordinary memory first
@@ -138,8 +141,8 @@ namespace
 		Fill(180, 0, 540, HINT_ROWS, NAVY);
 		Fill(180, 0, 540, 1, LINE), Fill(180, HINT_ROWS - 1, 540, HINT_ROWS, LINE);
 		const int w = Write(TEXT, 0, 0, "SELECT", 0) + 14;
-		const int x = 360 - (w + Write(TEXT, 0, 0, "GRAPHISMES", 0)) / 2;
-		Write(TEXT, x, 21, "SELECT", YELLOW), Write(TEXT, x + w, 21, "GRAPHISMES", WHITE);
+		const int x = 360 - (w + Write(TEXT, 0, 0, "RÉGLAGES", 0)) / 2;
+		Write(TEXT, x, 21, "SELECT", YELLOW), Write(TEXT, x + w, 21, "RÉGLAGES", WHITE);
 		Publish(HINT_ROWS);
 	}
 
@@ -149,18 +152,18 @@ namespace
 		using namespace Menu;
 		g_canvas.assign(WIDTH * HEIGHT, NAVY);
 		Fill(0, 0, WIDTH, 46, BAND), Fill(0, 46, WIDTH, 48, LINE);
-		WriteCentred(TITLE, WIDTH / 2, 33, "GRAPHISMES", WHITE);
+		WriteCentred(TITLE, WIDTH / 2, 33, "RÉGLAGES", WHITE);
 		for(int i = 0; i < ITEMS; i++)
 		{
 			const ITEM& item = g_items[i];
-			const int y = 57 + i * 34 + (i ? 7 : 0), at = Current(item);
+			const int y = 53 + i * 28 + (i ? 5 : 0), at = Current(item);
 			const bool here = i == g_row;
-			if(here) Fill(12, y, WIDTH - 12, y + 30, ROW), Fill(12, y, WIDTH - 12, y + 1, LINE), Fill(12, y + 29, WIDTH - 12, y + 30, LINE);
-			Write(TEXT, 28, y + 20, item.name, here ? YELLOW : DIM);
+			if(here) Fill(12, y, WIDTH - 12, y + 26, ROW), Fill(12, y, WIDTH - 12, y + 1, LINE), Fill(12, y + 25, WIDTH - 12, y + 26, LINE);
+			Write(TEXT, 28, y + 18, item.name, here ? YELLOW : DIM);
 			char other[16];
 			snprintf(other, sizeof(other), "%d", item.value ? *item.value : 0);
-			WriteCentred(TEXT, 560, y + 20, at >= 0 ? item.choices[at].name : item.value ? other : "SUR MESURE", here ? WHITE : GREY);
-			if(here) Arrow(440, y + 14, -1, YELLOW), Arrow(673, y + 14, 1, YELLOW);
+			WriteCentred(TEXT, 560, y + 18, at >= 0 ? item.choices[at].name : item.value ? other : "SUR MESURE", here ? WHITE : GREY);
+			if(here) Arrow(440, y + 12, -1, YELLOW), Arrow(673, y + 12, 1, YELLOW);
 		}
 		Fill(12, 366, WIDTH - 12, 367, LINE);
 		WriteCentred(SMALL, WIDTH / 2, 386, g_items[g_row].help, WHITE);
@@ -175,11 +178,11 @@ namespace
 	{
 		FILE* f = fopen(g_file.c_str(), "w");
 		if(!f) return HostLog("[MENU] %s cannot be written", g_file.c_str());
-		fputs("# reglages de la page GRAPHISMES du jeu (menu pause, onglet Options, SELECT). Effacer ce fichier pour revenir a ceux de options.txt\n", f);
+		fputs("# reglages de la page REGLAGES du jeu (menu pause, onglet Options, SELECT). Effacer ce fichier pour revenir a ceux de options.txt\n", f);
 		for(auto& item : g_items)
 			if(item.value) fprintf(f, "%s=%d\n", item.key, *item.value);
 		fclose(f);
-		HostLog("[MENU] saved: people %d, cars %d, detail %d, distance %d, shadows %d, smooth %d, pace %d, places %d", g_settings.crowd, g_settings.cars, g_settings.detail, g_settings.distance, g_settings.shadows, g_hostSmoothWanted, g_hostPaceOn, g_hostPlaces);
+		HostLog("[MENU] saved: people %d, cars %d, detail %d, distance %d, shadows %d, smooth %d, pace %d, places %d, texts %d, voices %d", g_settings.crowd, g_settings.cars, g_settings.detail, g_settings.distance, g_settings.shadows, g_hostSmoothWanted, g_hostPaceOn, g_hostPlaces, g_hostTexts, g_hostVoices);
 	}
 
 	void Change(int side)
@@ -232,6 +235,11 @@ void Menu::Load(const char* directory, bool read)
 						if(item.choices[i].value == v) *item.value = v, n++; // nothing else is accepted
 	fclose(f);
 	HostLog("[MENU] %d settings from the game's page", n);
+}
+
+void Menu::English()
+{
+	g_items[VOICES].count = 4, g_items[VOICES].help = "Au prochain lancement du jeu.";
 }
 
 void Menu::Update(const uint8_t* ram, PAD& pad)

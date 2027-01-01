@@ -1,5 +1,6 @@
 #!/bin/zsh
-# ./fabrique.sh <jeu.iso> : du disque de Spider-Man 2 (Europe, SLES-52372) au VPK pour la Vita, en une commande.
+# ./fabrique.sh <jeu.iso> [<jeu américain.iso>] : du disque de Spider-Man 2 (Europe, SLES-52372) au VPK pour la Vita, en une commande.
+# Avec le disque américain (SLUS-20776) en plus : voix-anglaises.bin, pour avoir les voix anglaises.
 # Mac : il faut les outils de développement d'Apple (xcode-select --install) et CMake (brew install cmake).
 # Linux (Ubuntu, Debian) : sudo apt install zsh clang cmake make git curl python3-venv bzip2 xz-utils binutils
 # Windows : fabrique.cmd, qui lance cette commande dans le Linux de Windows (WSL).
@@ -8,7 +9,9 @@
 # JOBS=n : nombre de compilations en même temps. Le détail de chaque étape est dans fabrique-journal/.
 setopt null_glob pipe_fail
 R=$(cd "$(dirname "$0")" && pwd); Q=$R/ps2/port; L=$R/fabrique-journal
-[ -f "$1" ] || { echo "Usage : ./fabrique.sh <jeu.iso>"; exit 1 }
+[ -f "$1" ] || { echo "Usage : ./fabrique.sh <jeu.iso> [<jeu américain.iso>]"; exit 1 }
+[ -z "$2" -o -f "$2" ] || { echo "Fichier introuvable : $2"; exit 1 }
+[ -z "$2" ] || US="$(cd "$(dirname "$2")" && pwd)/$(basename "$2")"
 export ISO="$(cd "$(dirname "$1")" && pwd)/$(basename "$1")"
 cd $R; mkdir -p $L; OS=$(uname)
 [ $OS = Darwin ] && N=$(sysctl -n hw.ncpu) || N=$(nproc)
@@ -56,6 +59,7 @@ unicorn() { python3 -m venv .venv && .venv/bin/pip install -q --disable-pip-vers
 
 disque() { python3 -I ps2/port/recette/applique.py "$ISO" $R }
 disque > $L/disque.txt 2>&1 || { tail -3 $L/disque.txt; exit 1 } # the first thing to know: is it the right disc
+[ -z "$US" ] || { etape "Voix anglaises (disque américain)" voix python3 -I ps2/port/recette/voix.py "$ISO" "$US" $R/voix-anglaises.bin; echo "  $R/voix-anglaises.bin : à copier dans ux0:data/sm2vita/" }
 [ -d tools/vitasdk/bin ] || etape "Téléchargement du compilateur Vita" vitasdk sdk
 [ -d upstream/Play-vita ] || etape "Téléchargement de l'émulateur Play!" play play
 [ -d .venv ] || etape "Installation du simulateur" venv unicorn

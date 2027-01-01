@@ -134,6 +134,7 @@ extern "C" __attribute__((noinline)) void WatchThis(volatile uint32* p) { __asm_
 extern "C" void Sm2Vu1Report();
 // no settings page here
 #include "../src/menu.h"
+#include "../src/languages.h"
 void Menu::SetPictures(uint32_t* const*) {}
 int Menu::Shown(int&) { return -1; }
 
@@ -170,6 +171,8 @@ int main(int argc, char** argv)
 	extern uint8* g_hostEeRam;
 	g_hostEeRam = vm->m_ee->m_ram;
 	vm->m_ee->m_os->BootFromCDROM();
+	// SM2_TEXTS, SM2_VOICES: the options textes and voix (0 EN, 2 FR, 3 DE, 4 ES, 5 IT). The English voices: voix.sh makes a disc that has them
+	if(getenv("SM2_TEXTS") || getenv("SM2_VOICES")) LanguagesStart(g_hostEeRam, getenv("SM2_TEXTS") ? atoi(getenv("SM2_TEXTS")) : FRENCH, getenv("SM2_VOICES") ? atoi(getenv("SM2_VOICES")) : FRENCH);
 	vm->Resume();
 	// STATE=file: start from a saved state; "save:name" in a script writes one
 	if(getenv("STATE")) fprintf(stderr, "[CHECK] state loaded: %d\n", vm->LoadState(getenv("STATE")).get());

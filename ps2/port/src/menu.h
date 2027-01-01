@@ -19,6 +19,7 @@ namespace Menu
 
 	// EE's thread, each time the pad is read: what is left of the buttons is for the game
 	void Update(const uint8_t* ram, PAD& pad);
+	void English(); // before Load: the English voices are there, and can be chosen
 	void Load(const char* directory, bool read); // after options.txt: what was chosen on the page wins
 
 	// the GS thread: two pictures in the GPU's memory, WIDTH x HEIGHT, A8B8G8R8

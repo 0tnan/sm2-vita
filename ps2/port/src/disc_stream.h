@@ -2,8 +2,12 @@
 // 2 GB, the game's image is 4.1 GB) and read-ahead.
 #pragma once
 #include <memory>
+#include <vector>
 #include "Stream.h"
 std::unique_ptr<Framework::CStream> OpenDiscStream(const char* path);
+struct DISC_PIECE; // languages.h
+// From now on, for the discs that are opened: these parts come from another file
+void DiscPieces(const char* other, std::vector<DISC_PIECE> pieces);
 
 // time spent waiting for the memory card, since the last [STAT] line
 struct DISC_STATS

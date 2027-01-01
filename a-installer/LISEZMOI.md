@@ -1,4 +1,4 @@
-# Spider-Man 2 sur PS Vita, version 1.0
+# Spider-Man 2 sur PS Vita, version 1.1
 
 ## Installer
 
@@ -11,7 +11,7 @@
 4. Copier l'ISO PS2 **européen** du jeu (SLES-52372, 4,13 Go, celui de
    `sm2-vita/iso/` dont le nom commence par « Spider-Man 2 (Europe) ») dans
    `ux0:data/sm2vita/`. Le nom est libre, l'extension doit être `.iso`, et il
-   ne faut qu'un seul ISO dans ce dossier. L'ISO ne ralentit pas le jeu : le
+   ne faut qu'un seul jeu européen dans ce dossier. L'ISO ne ralentit pas le jeu : le
    jeu y lit ses fichiers comme il le ferait dans un dossier. `log.txt`
    donne le temps réellement passé à attendre la carte (`[STAT] disc`).
 5. Pour la vitesse : avoir le plugin **CapUnlocker** actif (`ur0:tai/`). Il
@@ -41,11 +41,35 @@ de toucher l'écran.
 retrouvait pas ; elles n'étaient pas perdues, la 0.23 les relit. Au démarrage,
 « CHARGEMENT RÉUSSI » apparaît avant les logos quand une sauvegarde est trouvée.
 
-## Page GRAPHISMES (depuis la 0.53)
+## Langues (depuis la 1.1)
+
+Les textes et les voix se choisissent séparément, dans la page RÉGLAGES (voir
+plus bas). Le choix s'applique **au prochain lancement du jeu**. Sans y
+toucher, le jeu reste en français.
+
+| | Choix |
+|---|---|
+| Textes | français, anglais, allemand, espagnol, italien |
+| Voix | français, allemand, espagnol, et anglais avec le disque américain |
+
+**Voix anglaises** : elles ne sont pas sur le disque européen. Il faut l'ISO PS2
+**américain** de son propre jeu (SLUS-20776), en plus de l'européen. Une des deux façons :
+
+- copier `voix-anglaises.bin` (614 Mo) dans `ux0:data/sm2vita/`. Ce fichier se
+  fait sur l'ordinateur : `./fabrique.sh <jeu européen.iso> <jeu américain.iso>` ;
+- ou copier l'ISO américain entier (4,13 Go) dans `ux0:data/sm2vita/us/`.
+
+« ANGLAIS » apparaît alors dans la ligne des voix. Si le fichier manque ou est
+incomplet, le jeu démarre quand même, avec les voix du disque européen, et
+`log.txt` dit pourquoi (`English voices`).
+
+Les sauvegardes sont les mêmes dans toutes les langues.
+
+## Page RÉGLAGES (depuis la 0.53, appelée GRAPHISMES jusqu'à la 1.0)
 
 Start, onglet OPTIONS (avec L ou R), puis **SELECT**. Haut et bas choisissent une
 ligne, gauche et droite la changent, triangle revient au menu du jeu. Tout
-s'applique sans relancer le jeu.
+s'applique sans relancer le jeu, sauf les langues.
 
 | Ligne | Choix |
 |---|---|
@@ -58,6 +82,7 @@ s'applique sans relancer le jeu.
 | Anticrénelage | non, ×2, ×4 (défaut) |
 | Rythme des images | variable (défaut), ou fixe à 20 images par seconde au plus |
 | Lieux sur la mini-carte | non (défaut, comme le jeu d'origine) ou oui : la mini-carte montre aussi les lieux de la grande carte (boutiques, pizzeria, appartement de MJ, Daily Bugle ; celui de Peter et le théâtre quand le jeu les a révélés). À moins de 100 m environ, l'icône est à sa place ; jusqu'à 500 m, elle est au bord et donne la direction (pour les boutiques, seulement la plus proche) |
+| Langue des textes, langue des voix | depuis la 1.1, voir « Langues ». Au prochain lancement |
 
 Sans y toucher, la ville est celle du jeu d'origine. La foule, la circulation,
 le détail et la distance ne changent rien dans les lieux fermés (intérieurs,
@@ -72,7 +97,7 @@ Le fichier est créé au premier lancement.
 
 | Ligne | Effet |
 |---|---|
-| `ombres=0` | ombres des immeubles coupées (défaut, un peu plus rapide) ; 1 : actives, comme dans la page GRAPHISMES |
+| `ombres=0` | ombres des immeubles coupées (défaut, un peu plus rapide) ; 1 : actives, comme dans la page RÉGLAGES |
 | `distance=0` | distance d'affichage du jeu ; essayer 300 ou 150 pour alléger |
 | `vitesse=100` | vitesse du jeu, en % de celle de la PS2 (depuis la 0.30). 100 : la vraie vitesse de la PS2. 85 : un peu plus lent, de façon régulière. La 0.30 et la 0.31 écrivent 85 si la ligne manque, les suivantes 100. Tout suit : personnages, voitures, son, vidéos, chronos. De 25 à 100 |
 | `stick=0` | à ajouter pour retrouver la direction de la PS2 : le héros va tout droit ou à plus de 22° de côté, rien entre les deux. Par défaut (depuis la 0.31), il suit exactement l'angle du stick gauche, et marche dès 20 % d'inclinaison au lieu de 40 % |
@@ -105,10 +130,11 @@ Le fichier est créé au premier lancement.
 | `reveils=1` | à ajouter si le jeu se fige depuis la 0.28 : les threads endormis se réveillent de nouveau tout seuls 2000 fois par seconde (plus lent) |
 | `iop=0` | à ajouter si le son, les vidéos ou les chargements se comportent mal depuis la 0.29 : le second processeur de la PS2 est de nouveau traduit pendant le jeu (plus lent) |
 | `lecture=1` | depuis la 0.50 : la carte mémoire est lue dès que le jeu demande quelque chose, sans l'arrêter pendant ce temps (moins d'à-coups en ville). À ajouter avec 2 (comme avant la 0.50) si un chargement se comporte mal, puis avec 0 (aucune lecture d'avance) si ça ne suffit pas |
-| `foule=100`, `circulation=100`, `detail=100` | depuis la 0.53 : comme dans la page GRAPHISMES, en %, avec toutes les valeurs possibles (`detail` de 20 à 200) |
+| `foule=100`, `circulation=100`, `detail=100` | depuis la 0.53 : comme dans la page RÉGLAGES, en %, avec toutes les valeurs possibles (`detail` de 20 à 200) |
 | `scenes=1` | depuis la 0.53 : une cinématique dont le son arrive en retard ne reste plus cachée derrière « CHARGEMENT EN COURS ». 0 : comme le jeu d'origine |
 | `fumee=1` | depuis la 0.57 : la fumée, le feu et les halos ont leur propre programme sur la puce graphique, bien plus léger. À ajouter avec 0 s'ils sont absents ou d'une mauvaise couleur |
-| `lieux=0` | depuis la 0.58 : 1 montre les lieux de la grande carte sur la mini-carte, comme dans la page GRAPHISMES |
+| `lieux=0` | depuis la 0.58 : 1 montre les lieux de la grande carte sur la mini-carte, comme dans la page RÉGLAGES |
+| `textes=2`, `voix=2` | depuis la 1.1 : langue des textes et des voix, comme dans la page RÉGLAGES. 0 anglais, 2 français, 3 allemand, 4 espagnol, 5 italien (textes seulement) |
 | `toiles=12` | depuis la 0.59 : les longues toiles ne cherchent les murs que juste autour d'elles, ce qui évite de grosses chutes quand on se balance très vite. Le nombre est la taille, en mètres, à partir de laquelle ça s'applique. 0 : comme le jeu d'origine |
 | `mouvements=1` | depuis la 1.0 : les animations des personnages déjà décompressées restent en mémoire, ce qui évite de grosses chutes quand beaucoup de personnages différents sont proches. À ajouter avec 0 si un personnage bouge de façon bizarre |
 | `lissage=2` | depuis la 0.52 : les bords des objets sont lissés (anticrénelage ×4) par la puce graphique, sans ralentir le jeu. 1 : ×2, plus léger. 0 : aucun, l'image des versions d'avant. À essayer si l'image a un défaut nouveau sur les bords |
@@ -116,7 +142,7 @@ Le fichier est créé au premier lancement.
 
 ## Police
 
-Les textes de la page GRAPHISMES utilisent la police Michroma (© 2011 The Michroma Project Authors), sous licence SIL Open Font License 1.1.
+Les textes de la page RÉGLAGES utilisent la police Michroma (© 2011 The Michroma Project Authors), sous licence SIL Open Font License 1.1.
 
 ## En cas de problème
 
