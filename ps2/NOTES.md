@@ -3940,7 +3940,7 @@ mes traductions. Les deux effets (`PS_XBJETHOVER`, `PS_XBJETTRAIL`) existent, so
 gardent celle de leur création. Pourquoi ils n'en reçoivent pas au départ forcé : pas trouvé (le lieu y est XB03, et XB05 dans la vraie partie).
 
 **Scène réparée** : `zone:<nom>` dans `maccheck` met ces effets dans la file du jeu des objets dont la zone est à chercher (`5E48F8`, nombre `5E5300`) ; le jeu leur trouve la zone
-1B629C0 et dessine halo, traînées et fumée. État gardé : `maccheck/st-boss/beck-fumee.zip` (script `bk-fum.txt`), qui remplace `beck-scene-4` dans `essais-finaux.sh`.
+1B629C0 et dessine halo, traînées et fumée. État gardé : `maccheck/st-boss/beck-fumee.zip` (script `bk-fum.txt`, à partir de `st-boss/beck-vol.zip`), qui remplace `beck-scene-4` dans `essais-finaux.sh`.
 
 **Sur la console**, 0 erreur. `21b8` 50/s et `18c0` 126/s, comme dans l'arène de la vraie partie de l'utilisateur en 0.55 (environ 50 et 125) : elle y était donc bien dessinée.
 Même travail, `fumee=1` 32,1 ms par image et `fumee=0` 35,9 ; image 180 identique à 7/255 près. En jeu normal : 25 images/s, 1 % à 14,9 (12 s mesurées seulement).
