@@ -3979,3 +3979,14 @@ Essais sur le Mac (carte vide) : `system.language` = 3 -> espagnol, 4 -> alleman
 **Textes** : les cinq langues sont sur le disque. **Voix** : français, allemand et espagnol seulement (`STREAMS_VOICE_FR/_DE/_ES`, 330, 318 et 314 Mo ; 44 banques de voix
 chacune, aucune en anglais ni en italien). Forcer l'anglais donnerait donc un jeu sans voix, sauf à garder celles d'une autre langue : pas essayé. Les voix anglaises sont sur
 `SLES-52493` ou `SLUS-20776`, que `fabrique.sh` refuse pour l'instant.
+
+**Le disque US comme source des voix anglaises (comparé le 2027-01-01, ISO de l'utilisateur, `SLUS-20776`)** : `SOUNDS.PAK` y a le même format. Ses 59 banques communes sont
+identiques octet pour octet à celles du disque européen ; 46 banques `_EN` prennent la place des 46 `_FR`, `_DE`, `_ES` (614 Mo). Les 8 092 répliques françaises y sont toutes, sous le
+même nom (31 en plus). Cinématiques (`STREAMS_SCENE`, 72) : 58 de même durée à 0,1 s près, 8 avec plus de 1 s d'écart, 2,9 s au plus (`SA09_MISSPLAY`).
+Format d'une banque : `WAVEBK11`, +16 taille de l'en-tête, +64 nombre, +68 table (40 octets : nom, drapeaux, taille, échantillons, ..., position, fréquence), +96 taille des noms,
++100 noms. Les positions des banques comptent après l'en-tête du PAK (`+24`).
+
+**Essai sur le Mac** : ISO européenne avec le `SOUNDS.PAK` US à la place du sien, `5E2610=1`, `5E27CC=0` : menus, chapitre et tutoriel en anglais ; `NATUT001_EN` puis
+`NATUT002_EN` reconnus dans le son enregistré (110,4 s et 125,9 s). Le suffixe des voix vient de `3BACBC` (EN, PL, FR, DE, ES, IT), celui des textes de `3BAD30` : deux réglages
+séparés sont possibles. **À faire si l'utilisateur le veut** : options `textes` et `voix`, un fichier de voix tiré du disque US, lu par `disc_stream.cpp` (attention :
+`main.cpp` prend le premier `.iso` du dossier). Pas encore vu : textes français avec voix anglaises, calage des cinématiques, console.
