@@ -4008,3 +4008,14 @@ séparés sont possibles.
 - **Console** (`vita-bench/langues.sh`, build `v11b`, `son_fichier=1` garde le son sorti dans `banc/son.raw`) : démarrage complet textes EN + voix EN, 24,8 images/s sur 200 s, `NATUT001_EN` et
   `NATUT002_EN` reconnus (66 et 65 fois le hasard, 15 au plus pour une autre langue) ; départ d'un état, EN + EN : 36 et 40 fois ; FR + EN : 31 et 41 fois. Aucune erreur. Le journal donne les Ko
   lus dans le second fichier. Premier envoi des 614 Mo coupé en route (Wi-Fi) et fichier perdu : vérifier la taille après la copie (613 689 344 octets).
+- **Essais de livraison sur la console** (`essais-finaux.sh v11b tout`, 2027-01-02) : les six mots de référence sont les mêmes que ceux de la 1.0, sept lieux fermés sans erreur, trois
+  passages `compteurs=` sans erreur. Démarrage à froid : seulement l'attente de 3,6 s déjà présente dans la 1.0. Passage long de 42 min 54 s (`long-v11b`) : 0 erreur, 55 873 images en ville,
+  21,8 images/s en moyenne, 1 % les plus lentes à 14,8. Sur les photos, le pilote automatique est dans le même restaurant à 25 et 31 min : la ville n'a pas été parcourue tout du long.
+- **Voix anglaises, parties plus longues sur la console** : 10 min dans le tutoriel (`anglais-v11b`), puis 8 min en ville ouverte (`anglais-ville-v11b`, 4,4 Mo de voix lus en 61 tranches de
+  5 s sur 96, en partie dans l'eau) : 0 erreur, aucune attente de plus de 16 ms sur la carte. Le départ en ville vient d'une copie de la sauvegarde de l'utilisateur, faite en français, chargée en
+  anglais par le menu (`maccheck/langues-ville2.txt`, état `st-langues/ville-en.zip`, hors git). Piège : le dossier de la carte mémoire de `maccheck` est écrit en entier dans
+  `playdata-*/Play Data Files/config.xml` ; une copie du dossier continue de lire l'ancienne carte tant que ce chemin n'est pas changé.
+- **Livrée le 2027-01-02** : `v11b`, sha1 `ae7a46f0`, `a-installer/sm2vita.vpk` et `ux0:/sm2vita-1.1.vpk`. Pas vérifié : une cinématique entière regardée jusqu'au bout avec les voix anglaises,
+  la fabrication sur un vrai Windows.
+- **Sonde** (`ps2/probe`) : un état est maintenant pris ou remis par le fil de l'émulateur (`patches/0006-play-libretro-state.patch`, après les autres ; `build-retro` à refaire). Avant,
+  `retro_serialize` travaillait pendant que ce fil tournait, et l'état pouvait planter au chargement. `SM2_SHOT_VBL=1` met les balayages écoulés dans le nom des captures.

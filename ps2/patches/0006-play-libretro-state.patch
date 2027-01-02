@@ -1,0 +1,57 @@
+diff --git a/Source/ui_libretro/main_libretro.cpp b/Source/ui_libretro/main_libretro.cpp
+index 5f3bd0e..decb5bd 100644
+--- a/Source/ui_libretro/main_libretro.cpp
++++ b/Source/ui_libretro/main_libretro.cpp
+@@ -1,9 +1,11 @@
++#include <future>
++#include <chrono>
+ #include "ext/libretro.h"
+ 
+ #include "Log.h"
+ #include "AppConfig.h"
+ #include "PS2VM.h"
+-extern "C" volatile uint64 sm2_vblanks;
++#include "Sm2Probe.h"
+ #include <chrono>
+ #include "ui_shared/BootableUtils.h"
+ 
+@@ -288,6 +290,18 @@ unsigned retro_get_region(void)
+ 	return RETRO_REGION_NTSC;
+ }
+ 
++//For the probe: a state taken or put back by the emulation thread, between two slices (retro_serialize does it while that thread runs)
++static std::future<bool> g_probeState;
++extern "C" RETRO_API void sm2_state_start(const char* path, int load)
++{
++	g_probeState = load ? m_virtualMachine->LoadState(path) : m_virtualMachine->SaveState(path);
++}
++extern "C" RETRO_API int sm2_state_done()
++{
++	if(!g_probeState.valid() || g_probeState.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return -1;
++	return g_probeState.get();
++}
++
+ size_t retro_serialize_size(void)
+ {
+ 	CLog::GetInstance().Print(LOG_NAME, "%s\n", __FUNCTION__);
+@@ -489,8 +503,8 @@ void retro_run()
+ 		uint64 now = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+ 		if(calls++ % 300 == 0)
+ 		{
+-			if(t0) fprintf(stderr, "[SPEED] %llu calls: %.1f vblanks/s over %.1f s\n", (unsigned long long)calls, (sm2_vblanks - v0) * 1000.0 / (now - t0), (now - t0) / 1000.0);
+-			v0 = sm2_vblanks;
++			if(t0) fprintf(stderr, "[SPEED] %llu calls: %.1f vblanks/s over %.1f s\n", (unsigned long long)calls, (sm2_ctr[SM2_VBLANKS] - v0) * 1000.0 / (now - t0), (now - t0) / 1000.0);
++			v0 = sm2_ctr[SM2_VBLANKS];
+ 			t0 = now;
+ 		}
+ 	}
+@@ -631,8 +645,7 @@ void retro_init()
+ 	m_virtualMachine->Initialize();
+ 
+ 	//Disable frame limiter, RetroArch handles this on its own
+-	//sm2-vita: PLAY_LIMIT_FRAMERATE=1 keeps Play!'s own limiter (game speed capped at 50/60 vblanks/s)
+-	CAppConfig::GetInstance().SetPreferenceBoolean(PREF_PS2_LIMIT_FRAMERATE, getenv("PLAY_LIMIT_FRAMERATE") != nullptr);
++	CAppConfig::GetInstance().SetPreferenceBoolean(PREF_PS2_LIMIT_FRAMERATE, false);
+ 	m_virtualMachine->ReloadFrameRateLimit();
+ 
+ 	SetupInputHandler();

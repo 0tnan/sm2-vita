@@ -550,7 +550,9 @@ int main(int argc, char** argv)
 		if(shotFrames && g_haveFrame && frameNo % shotFrames == 0)
 		{
 			char name[64];
-			snprintf(name, sizeof(name), "/fb/n%07llu.bmp", (unsigned long long)frameNo);
+			static auto vblanks = static_cast<volatile uint64_t*>(dlsym(core, "sm2_ctr"));
+			if(getenv("SM2_SHOT_VBL")) snprintf(name, sizeof(name), "/fb/n%07llu.v%llu.bmp", (unsigned long long)frameNo, (unsigned long long)vblanks[2]); // with the vertical blanks gone by
+			else snprintf(name, sizeof(name), "/fb/n%07llu.bmp", (unsigned long long)frameNo);
 			WriteBmp(g_outDir + name);
 		}
 		now = NowMs();
@@ -565,7 +567,14 @@ int main(int argc, char** argv)
 			g_shotRequested = false;
 			nextShot = now + shotEvery;
 		}
-		if(g_saveRequested || g_loadRequested)
+		static auto stateStart = reinterpret_cast<void (*)(const char*, int)>(dlsym(core, "sm2_state_start"));
+		static auto stateDone = reinterpret_cast<int (*)()>(dlsym(core, "sm2_state_done"));
+		if(stateStart)
+		{
+			if(g_saveRequested || g_loadRequested) stateStart(statePath.c_str(), g_loadRequested), g_saveRequested = g_loadRequested = false;
+			if(int r = stateDone(); r >= 0) fprintf(stderr, "[STATE] %s at frame %llu\n", r ? "ok" : "FAILED", static_cast<unsigned long long>(frameNo));
+		}
+		else if(g_saveRequested || g_loadRequested)
 		{
 			size_t size = p_retro_serialize_size();
 			std::vector<uint8_t> buf(size);

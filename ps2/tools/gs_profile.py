@@ -35,6 +35,7 @@ def overlays(elf):
     secs = [struct.unpack_from("<10I", d, shoff + i * shentsize) for i in range(shnum)]
     stro = secs[shstrndx][4]
     byname = {d[stro + s[0]:d.index(b"\0", stro + s[0])].decode(): s for s in secs}
+    if ".DVP.ovlytab" not in byname: return []  # another game: no names for the programs
     tab, strtab = byname[".DVP.ovlytab"], byname[".DVP.ovlystrtab"]
     vt = byname[".vutext"]
     out = []
@@ -52,7 +53,7 @@ def which(ovl, addr, code):
     key = b"".join(key[i:i + 4][::-1] for i in range(0, 16, 4))  # words were printed big-endian
     hits = {group for base, group, data in ovl
             if 0 <= addr - base <= len(data) - 16 and data[addr - base:addr - base + 16] == key}
-    return "/".join(sorted(hits)) if hits else "?"
+    return "/".join(sorted(hits)) if hits else "?" if ovl else "at %04X" % addr
 
 def main():
     elf, a_path, b_path = sys.argv[1:4]
