@@ -4005,3 +4005,6 @@ séparés sont possibles.
 - Mac, nouvelle partie jusqu'au narrateur, onde sonore reconnue : textes FR + voix EN, EN + FR, IT + ES, et sans option (FR + FR). `maccheck/voix.sh` fait l'ISO d'essai, `langues.txt` le scénario.
 - **Piège de maccheck** : sans `SM2_LIMIT=1`, un appui de 200 ms dure plusieurs fois plus longtemps dans le jeu, et le héros peut rester dans une pose (bras levés). À vitesse réelle, le code
   d'origine, celui de la 1.0 et celui-ci font pareil. Juger les mouvements seulement avec `SM2_LIMIT=1`.
+- **Console** (`vita-bench/langues.sh`, build `v11b`, `son_fichier=1` garde le son sorti dans `banc/son.raw`) : démarrage complet textes EN + voix EN, 24,8 images/s sur 200 s, `NATUT001_EN` et
+  `NATUT002_EN` reconnus (66 et 65 fois le hasard, 15 au plus pour une autre langue) ; départ d'un état, EN + EN : 36 et 40 fois ; FR + EN : 31 et 41 fois. Aucune erreur. Le journal donne les Ko
+  lus dans le second fichier. Premier envoi des 614 Mo coupé en route (Wi-Fi) et fichier perdu : vérifier la taille après la copie (613 689 344 octets).

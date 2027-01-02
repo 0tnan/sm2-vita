@@ -501,6 +501,7 @@ void ClockKeep();
 void ClockAhead(uint32_t seconds);
 
 static bool g_benchPage = false;
+static bool g_soundFile = false;
 static void LoadOptions()
 {
 	const std::string file = g_dataDir + "/options.txt";
@@ -565,6 +566,7 @@ static void LoadOptions()
 			if(sscanf(line, "lieux=%d", &v) == 1) g_hostPlaces = v; // the places of the big map on the small one
 			if(sscanf(line, "textes=%d", &v) == 1) g_hostTexts = std::clamp(v, 0, 5); // languages.h
 			if(sscanf(line, "voix=%d", &v) == 1) g_hostVoices = std::clamp(v, 0, 5);
+			if(sscanf(line, "son_fichier=%d", &v) == 1) g_soundFile = v && g_bench.on;
 			if(sscanf(line, "toiles=%d", &v) == 1) ee_webs_far = v > 0 ? v : 1e30f; // m: the webs with a larger sphere look for walls point by point, 0: never (ee_webs.h)
 			if(sscanf(line, "toiles_min=%d", &v) == 1) ee_webs_least = v; // tests: spheres of at least so many metres
 			if(sscanf(line, "toiles_controle=%d", &v) == 1) ee_webs_check = v; // tests: the way of the game as well, and both compared
@@ -822,6 +824,17 @@ private:
 		SIZE = 16384,
 	};
 
+	// only for tests: what is heard, to banc/son.raw (44100 Hz, stereo), a third of a second at a time
+	static void Keep(const int16* heard)
+	{
+		static std::vector<int16> kept;
+		static SceUID file = sceIoOpen((g_dataDir + "/son.raw").c_str(), SCE_O_WRONLY | SCE_O_CREAT | SCE_O_TRUNC, 0666);
+		kept.insert(kept.end(), heard, heard + GRAIN * 2);
+		if(kept.size() < 32768) return;
+		if(file >= 0) sceIoWrite(file, kept.data(), kept.size() * 2);
+		kept.clear();
+	}
+
 	static int ThreadEntry(SceSize, void* arg)
 	{
 		(*static_cast<CSH_Vita**>(arg))->Run();
@@ -869,6 +882,7 @@ private:
 			}
 			s_given += GRAIN;
 			sceAudioOutOutput(m_port, out[k]);
+			if(g_soundFile) Keep(out[k]);
 		}
 	}
 
@@ -1155,9 +1169,9 @@ int main()
 			g_logSlowest = 0;
 			auto d = g_discStats;
 			g_discStats = DISC_STATS(); // a read lost now and then does not matter
-			HostLog("[STAT] disc: %.1f %% of the time (%u reads, %u KB, and %u read ahead, for %u KB asked, %.1f ms at most), %u read as soon as asked",
+			HostLog("[STAT] disc: %.1f %% of the time (%u reads, %u KB, and %u read ahead, for %u KB asked, %.1f ms at most), %u read as soon as asked, %u KB of English voices",
 			        d.time / t / 1e4, static_cast<unsigned>(d.reads), static_cast<unsigned>(d.bytes / 1024), static_cast<unsigned>(d.ahead),
-			        static_cast<unsigned>(d.asked / 1024), d.longest / 1e3, static_cast<unsigned>(d.soon));
+			        static_cast<unsigned>(d.asked / 1024), d.longest / 1e3, static_cast<unsigned>(d.soon), static_cast<unsigned>(d.voices / 1024));
 			LogSound(vm->m_ee->m_ram);
 			SettingsLog(vm->m_ee->m_ram); WebsLog(); AnimsLog();
 			LogZones(zones, t, *vm, *gs);

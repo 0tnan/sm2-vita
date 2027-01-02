@@ -238,6 +238,7 @@ private:
 			n = sceIoPread(file, b.data.get() + done, length, at);
 			if(n < 0) HostLog("[DISC] read at %llu (%s): %08X", static_cast<unsigned long long>(at), file == m_file ? "disc" : "voices", n);
 			if(n <= 0) break;
+			if(file != m_file) g_discStats.voices += n;
 			done += n;
 			if(static_cast<uint64>(n) < length) break; // the end of the disc
 		}

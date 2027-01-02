@@ -32,6 +32,7 @@ run) shift; T=$1; Z=$2; P=$3; N=$4; shift 4; O=vita-bench/$T; mkdir -p $O; rm -f
 	grep -q "^listes=1" $O/options.txt && curl -s -m 60 -o $O/listes.bin $F/data/sm2vita/banc/listes.bin
 	[ -n "$PACE" ] && curl -s -m 60 -o $O/pas.bin $F/data/sm2vita/banc/pas.bin # PACE=1: when each image was asked, given and seen (py/pace119.py)
 	[ -n "$BLOCKS" ] && curl -s -m 60 -o $O/blocs-neufs.bin $F/data/sm2vita/banc/blocs-neufs.bin # BLOCKS=1: the blocks of code that the package lacks
+	grep -q "^son_fichier=1" $O/options.txt && curl -s -m 110 -o $O/son.raw $F/data/sm2vita/banc/son.raw # what was heard: 44100 Hz, stereo, 16 bits
 	[ -n "$PROFILE" ] && for f in profil chaines marques; do curl -s -m 60 -o $O/$f.bin $F/data/sm2vita/banc/$f.bin; done
 	for p in ${=PHOTOS} i${=^IMAGES}; do [ $p = i ] || curl -s -m 30 -o $O/photo-$p.raw $F/data/sm2vita/banc/photo-$p.raw; done
 	python3 -I - $O <<'P'
